@@ -255,6 +255,14 @@
   .fld{display:flex;flex-direction:column;gap:5px}
   .fld.full{grid-column:1/-1}
   .fld label{font-size:12px;font-weight:600;color:var(--ink-soft)}
+  /* rótulos de uma linha só: campos de data e demais ficam alinhados na mesma linha */
+  .form-grid.g12 .fld > label:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* títulos de coluna clicáveis (ordenação) */
+  th.th-sort{cursor:pointer;user-select:none;white-space:nowrap}
+  th.th-sort:hover{color:var(--ink)}
+  th.th-sort .sort-ind{margin-left:5px;font-size:10px;opacity:.4}
+  th.th-sort[aria-sort="ascending"] .sort-ind,th.th-sort[aria-sort="descending"] .sort-ind{opacity:1;color:var(--info)}
+  th.th-sort:focus-visible{outline:2px solid var(--info);outline-offset:-2px}
   .fld label .req{color:var(--danger)}
   .fld input,.fld select,.fld textarea{
     padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);
@@ -2642,19 +2650,20 @@ async function salvarCapacidadeSemanal(colabId,semanaIni,horas){
    distribuídas pelos dias úteis do período real/previsto da atividade. */
 function horasExecutadasSemanaPorPessoa(semanaIni){
   const semanaFim=addDays(semanaIni,6), out={};
-  const add=(cid,pid,h)=>{ if(!cid||!(h>0)) return;
-    const p=out[cid]||(out[cid]={h:0,porProjeto:{}}); p.h+=h; p.porProjeto[pid]=(p.porProjeto[pid]||0)+h; };
+  const add=(cid,pid,h,aid)=>{ if(!cid||!(h>0)) return;
+    const p=out[cid]||(out[cid]={h:0,porProjeto:{},porAtividade:{}}); p.h+=h; p.porProjeto[pid]=(p.porProjeto[pid]||0)+h;
+    const k=(aid||"")+"|"+pid, it=p.porAtividade[k]||(p.porAtividade[k]={atividadeId:aid||"",projetoId:pid,horas:0}); it.horas+=h; };
   const apont=new Set(), subst=chavesApontamentoSubstituidas();
   DB.data.horas.forEach(h=>{
     if(h.atividadeId && h.colaboradorId) apont.add(h.atividadeId+"|"+h.colaboradorId);
     if(h.atividadeId && h.colaboradorId && subst.has(h.atividadeId+"|"+h.colaboradorId)) return; // substituído pela "Executada"
-    if(h.data>=semanaIni && h.data<=semanaFim) add(h.colaboradorId,h.projetoId,+h.horas||0);
+    if(h.data>=semanaIni && h.data<=semanaFim) add(h.colaboradorId,h.projetoId,+h.horas||0,h.atividadeId);
   });
   DB.data.atividades.forEach(a=>{
     (Array.isArray(a.estimativasPessoas)?a.estimativasPessoas:[]).forEach(x=>{
       if(!x.colaboradorId || !(parseFloat(x.horasExecutadas)>0) || (apont.has(a.id+"|"+x.colaboradorId) && !subst.has(a.id+"|"+x.colaboradorId))) return;
       const partes=partesExecucaoItem(x);
-      partes.log.forEach(e=>{ if(e.data>=semanaIni && e.data<=semanaFim) add(x.colaboradorId,a.projetoId,e.horas); });
+      partes.log.forEach(e=>{ if(e.data>=semanaIni && e.data<=semanaFim) add(x.colaboradorId,a.projetoId,e.horas,a.id); });
       const total=partes.legado;
       if(!(total>0.0001)) return;
       const per=periodoExecDistribuida(a);
@@ -2662,7 +2671,7 @@ function horasExecutadasSemanaPorPessoa(semanaIni){
       const {ini,fim}=per;
       let dias=diasUteisEntre(ini,fim); if(!dias.length) dias=[fim];
       const naSemana=dias.filter(d=>d>=semanaIni && d<=semanaFim).length;
-      if(naSemana) add(x.colaboradorId,a.projetoId,total*naSemana/dias.length);
+      if(naSemana) add(x.colaboradorId,a.projetoId,total*naSemana/dias.length,a.id);
     });
   });
   return out;
@@ -2736,10 +2745,57 @@ function ocupacaoSemanalPessoasBase(semanaIni){
   const exec=horasExecutadasSemanaPorPessoa(semanaIni);
   Object.keys(exec).forEach(cid=>{
     const p=pessoas[cid]||(pessoas[cid]={id:cid,planejado:0,atrasado:0,foraSprint:0,porProjeto:{},porAtividade:[]});
-    p.executado=exec[cid].h; p.execPorProjeto=exec[cid].porProjeto;
+    p.executado=exec[cid].h; p.execPorProjeto=exec[cid].porProjeto; p.execPorAtividade=Object.values(exec[cid].porAtividade||{});
   });
-  return Object.values(pessoas).filter(p=>p.planejado>0.0001||p.executado>0.0001||p.foraSprint>0.0001).map(p=>({executado:0,execPorProjeto:{},...p,nome:nomeColab(p.id),capacidade:capacidadeSemanalPessoa(p.id,semanaIni)}))
+  return Object.values(pessoas).filter(p=>p.planejado>0.0001||p.executado>0.0001||p.foraSprint>0.0001).map(p=>({executado:0,execPorProjeto:{},execPorAtividade:[],...p,nome:nomeColab(p.id),capacidade:capacidadeSemanalPessoa(p.id,semanaIni)}))
     .sort((a,b)=>((b.planejado+b.executado)-b.capacidade*OCUP_LIMITE)-((a.planejado+a.executado)-a.capacidade*OCUP_LIMITE)||a.nome.localeCompare(b.nome,"pt-BR"));
+}
+/* Clique numa cor da barra de ocupação: azul = o que foi EXECUTADO na semana;
+   verde/laranja/vermelho = o que está PLANEJADO (horas restantes por atividade). */
+function abrirDetalheOcupacao(colabId,semanaIni,tipo){
+  const p=ocupacaoSemanalPessoas(semanaIni).find(x=>x.id===colabId);
+  if(!p) return;
+  const fim=addDays(semanaIni,6), ehExec=(tipo==="exec");
+  const nomeP=pid=>pid===PROJETO_OUTROS?"Outros projetos (sem acesso)":nomeProjetoCod(pid);
+  const nomeA=x=>x.projetoId===PROJETO_OUTROS?"—":(x.atividadeId?nomeAtividade(x.atividadeId):"(sem atividade)");
+  const celAtiv=x=>(x.atividadeId&&x.projetoId!==PROJETO_OUTROS)
+    ?`<a href="#" data-ir-ativ-m="${esc(x.atividadeId)}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeA(x))}</a>`:esc(nomeA(x));
+  const td='style="padding:5px 8px;vertical-align:top"', tdn='style="padding:5px 8px;text-align:right;white-space:nowrap"';
+  const lin=(x,obs)=>`<tr style="border-top:1px solid var(--line-soft)"><td ${td}>${esc(nomeP(x.projetoId))}</td><td ${td}>${celAtiv(x)}</td><td ${tdn}>${fmtNum(x.horas,1)}</td><td ${td}>${obs||""}</td></tr>`;
+  let corpo, total, titulo;
+  if(ehExec){
+    titulo="Executado na semana";
+    const L=p.execPorAtividade.slice().sort((a,b)=>b.horas-a.horas);
+    total=p.executado;
+    corpo=L.map(x=>lin(x,"")).join("");
+  }else{
+    titulo="Planejado na semana (horas restantes)";
+    const na=p.porAtividade.filter(x=>!x.foraSprint).sort((a,b)=>b.horas-a.horas);
+    const fora=p.porAtividade.filter(x=>x.foraSprint).sort((a,b)=>b.horas-a.horas);
+    total=p.planejado;
+    const obs=x=>[x.atrasada?'<span style="color:var(--danger)">atrasada</span>':"",
+      (x.diasTot>0&&x.diasNa<x.diasTot)?`${x.diasNa} de ${x.diasTot} dias úteis de ${fmtNum(x.restante,1)} h restantes`:""].filter(Boolean).join(" · ");
+    corpo=na.map(x=>lin(x,obs(x))).join("")
+      +(fora.length?`<tr><td colspan="4" style="padding:10px 8px 4px;font-weight:600">Atrasadas fora da sprint (não somadas na carga)</td></tr>`+fora.map(x=>lin(x,obs(x))).join(""):"");
+  }
+  $("#modal-root").innerHTML=`
+  <div class="overlay"><div class="modal wide" style="max-width:900px">
+    <div class="modal-head"><h3>${titulo} — ${esc(p.nome)}</h3></div>
+    <div class="modal-body">
+      <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Semana ${fmtDate(semanaIni)} a ${fmtDate(fim)} · total <b>${fmtNum(total,1)} h</b></div>
+      <div style="max-height:60vh;overflow:auto">
+        <table style="width:100%;font-size:12.5px;border-collapse:collapse">
+          <thead><tr style="text-align:left;color:var(--ink-faint)"><th style="padding:5px 8px">Projeto</th><th style="padding:5px 8px">Atividade</th><th style="padding:5px 8px;text-align:right">Horas</th><th style="padding:5px 8px">Observação</th></tr></thead>
+          <tbody>${corpo||`<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--ink-faint)">Nada ${ehExec?"executado":"planejado"} nesta semana.</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn" id="oc-fechar">Fechar</button></div>
+  </div></div>`;
+  $("#oc-fechar").onclick=closeModal;
+  document.querySelectorAll("#modal-root [data-ir-ativ-m]").forEach(a=>{
+    a.onclick=e=>{ e.preventDefault(); const id=a.dataset.irAtivM; closeModal(); irParaAtividade(id); };
+  });
 }
 /* Faixas da ocupação semanal, em % da carga semanal da pessoa (padrão 40 h):
    até 70% = verde · 70% a 80% = laranja (chegando ao limite) ·
@@ -2765,6 +2821,7 @@ function ocupacaoSemanalHtml(semanaIni){
     const faixa=(a,b)=>Math.max(0,Math.min(carga,b)-Math.max(p.executado,a));
     const plVerde=faixa(0,alerta), plLaranja=faixa(alerta,lim), plVermelho=faixa(lim,Infinity);
     const ajustada=Math.abs(p.capacidade-CAPACIDADE_SEMANAL_PADRAO)>0.001;
+    const ocA=t=>`data-ocup="${t}" data-ocup-colab="${esc(p.id)}" data-ocup-semana="${semanaIni}" role="button" tabindex="0"`;
     // saldo detalhado por atividade (para conferir de onde vem cada hora)
     const linhaAtiv=x=>"• "+nomeAtividade(x.atividadeId)+" ("+((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))+"): "+fmtNum(x.horas,1)+" h"+(x.atrasada?" — atrasada":"");
     // horas em projetos sem acesso viram uma linha só, sem nomes
@@ -2802,10 +2859,10 @@ function ocupacaoSemanalHtml(semanaIni){
       <div style="font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(p.nome)}">${esc(p.nome)}</div>
       <div>
         <div title="${esc(tipFull)}" style="position:relative;height:16px;border-radius:5px;background:var(--line-soft);overflow:hidden;display:flex">
-          <div style="width:${pct(p.executado)}%;background:var(--info)" title="Executadas na semana"></div>
-          <div style="width:${pct(plVerde)}%;background:var(--ok)" title="Planejado até 70%"></div>
-          <div style="width:${pct(plLaranja)}%;background:var(--warn)" title="Planejado entre 70% e 80% (chegando ao limite)"></div>
-          <div style="width:${pct(plVermelho)}%;background:var(--danger)" title="Planejado acima do limite (80% em diante)"></div>
+          <div ${ocA("exec")} style="width:${pct(p.executado)}%;background:var(--info);cursor:pointer" title="Executadas na semana — clique para ver o detalhe"></div>
+          <div ${ocA("plan")} style="width:${pct(plVerde)}%;background:var(--ok);cursor:pointer" title="Planejado até 70% — clique para ver o detalhe"></div>
+          <div ${ocA("plan")} style="width:${pct(plLaranja)}%;background:var(--warn);cursor:pointer" title="Planejado entre 70% e 80% (chegando ao limite) — clique para ver o detalhe"></div>
+          <div ${ocA("plan")} style="width:${pct(plVermelho)}%;background:var(--danger);cursor:pointer" title="Planejado acima do limite (80% em diante) — clique para ver o detalhe"></div>
           <div style="width:${pct(aberto)}%;background:repeating-linear-gradient(45deg,var(--accent-soft),var(--accent-soft) 4px,#ffffff 4px,#ffffff 8px)" title="Em aberto até o limite de 80%"></div>
           <div style="position:absolute;top:0;bottom:0;left:calc(${pct(lim)}% - 1px);width:2px;background:var(--ink)" title="Limite: 80% da carga semanal (${limTxt})"></div>
         </div>
@@ -3313,7 +3370,7 @@ const ICONS={
   inbox:'<svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>'
 };
 const SESSOES=[
-  {id:"captacao",         label:"Captação",               ic:ICONS.captacao},
+  {id:"captacao",         label:"Funil de Captação",      ic:ICONS.captacao},
   {id:"gestao_projetos",  label:"Gestão de Projetos",     ic:ICONS.gestao},
   {id:"estruturantes",    label:"Projetos Estruturantes", ic:ICONS.estrut},
   {id:"eventos",          label:"Eventos",                ic:ICONS.eventos},
@@ -3322,6 +3379,8 @@ const SESSOES=[
 ];
 function getSessao(id){ return SESSOES.find(s=>s.id===id); }
 function nomeSessao(id){ const s=getSessao(id); return s?s.label:"Não classificados"; }
+// título exibido no topo da tela: a sessão Captação aparece como "Funil de Captação"
+function tituloSessao(id){ return id==="captacao" ? "Funil de Captação" : nomeSessao(id); }
 function projetoSessaoValida(p){ return !!(p.sessaoId && getSessao(p.sessaoId)); }
 function haProjetosNaoClassificados(){
   return !!(DB.data && DB.data.projetos.some(p=>!projetoSessaoValida(p)));
@@ -3404,7 +3463,7 @@ const SESSAO_CONFIG={
     camposExtras:[
       {key:"pontoFocal",label:"Ponto focal",placeholder:"Nome do ponto focal (contato) no cliente"},
       {key:"orgaoEdital",label:"Órgão / Edital",placeholder:"Ex.: FINEP, BNDES, Prefeitura..."},
-      // "Valor do projeto" (campo padrão "receita") já cobre o valor pleiteado/contratado —
+      // "Receita SENAI" (campo padrão "receita") já cobre o valor pleiteado/contratado —
       // este campo é só para o valor TOTAL do edital/programa, quando fizer sentido informar
       // (pode ser diferente do valor pleiteado neste projeto). Por isso é opcional.
       {key:"valorEdital",label:"Valor do Edital (R$)",type:"number",min:0,placeholder:"0,00",
@@ -3416,9 +3475,9 @@ const SESSAO_CONFIG={
     ],
     abasOcultas:["financeiro","raci"],
     // no formulário de Captação o "Gerente responsável" dá lugar ao "Ponto focal"
-    // (o dado de gerente continua no banco) e a receita vira "Valor total do projeto"
+    // (o dado de gerente continua no banco) e a receita vira "Receita SENAI"
     camposOcultosForm:["gerente"],
-    rotuloReceita:"Valor total do projeto (R$)",
+    rotuloReceita:"Receita SENAI (R$)",
     // Captação não tem o campo "Responsável(is)" no formulário da atividade:
     // quem responde é quem tem horas previstas em "Horas previstas por colaborador".
     semCampoResponsaveis:true,
@@ -3451,7 +3510,11 @@ const SESSAO_CONFIG={
   eventos:{
     camposExtras:[
       {key:"localEvento",label:"Local do evento",placeholder:"Ex.: Centro de Convenções de Vitória"},
-      {key:"dataEvento",label:"Data do evento",type:"date"},
+      {key:"dataEvento",label:"Início do evento",type:"date"},
+      // PERÍODO: preencha o término para eventos de vários dias; em branco = evento de um dia.
+      // Requer a coluna data_evento_fim na tabela projetos (SQL no passo-a-passo).
+      {key:"dataEventoFim",label:"Término do evento",type:"date",
+        help:"Opcional. Preencha para eventos de vários dias (período)."},
       {key:"publicoEstimado",label:"Público estimado",type:"number",min:0}
     ],
     linhaDoTempo:false
@@ -3530,6 +3593,13 @@ function campoOcultoResumo(p,key){
 function camposExtrasResumoHtml(cfg,p){
   return (cfg.camposExtras||[]).map(f=>{
     if(f.showIf && !f.showIf(p)) return "";
+    if(f.key==="dataEventoFim") return "";   // exibido junto com o início, como período
+    if(f.key==="dataEvento"){
+      const ini=p.dataEvento, fim=p.dataEventoFim;
+      if(!ini && !fim) return "";
+      const per=(ini&&fim&&fim!==ini)?`${fmtDate(ini)} a ${fmtDate(fim)}`:fmtDate(ini||fim);
+      return `<div class="mini-stat"><span>Período do evento</span><span class="v">${per}</span></div>`;
+    }
     const val=p[f.key];
     if(val===undefined||val===null||val==="") return "";
     let disp;
@@ -3652,11 +3722,11 @@ function render(){
   const crumbs={painel:"Visão geral",financeiro:"Operação",relatorios:"Operação",equipe:"Operação",config:"Sistema"};
   let title=titles[ST.view]||"Painel", crumb=crumbs[ST.view]||"";
   if(ST.view==="portfolio"){
-    title=nomeSessao(ST.sessaoAtiva); crumb="Portfólio";
+    title=tituloSessao(ST.sessaoAtiva); crumb="Portfólio";
   }
   if(ST.view==="projeto"){
     const p=getProjeto(ST.projetoId);
-    title=p?p.nome:"Projeto"; crumb="Portfólio · "+(p?nomeSessao(p.sessaoId):"");
+    title=p?p.nome:"Projeto"; crumb=(p&&p.sessaoId==="captacao")?"Funil de Captação":"Portfólio · "+(p?nomeSessao(p.sessaoId):"");
   }
   $("#page-title").textContent=title;
   $("#crumb").textContent=crumb;
@@ -4915,6 +4985,11 @@ function viewPainel(v){
   v.querySelectorAll("[data-ir-ativ]").forEach(a=>{
     a.onclick=e=>{ e.preventDefault(); irParaAtividade(a.dataset.irAtiv); };
   });
+  v.querySelectorAll("[data-ocup]").forEach(el=>{
+    const abrir=()=>abrirDetalheOcupacao(el.dataset.ocupColab,el.dataset.ocupSemana,el.dataset.ocup);
+    el.onclick=abrir;
+    el.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); abrir(); } };
+  });
   v.querySelectorAll("[data-capsem-reset]").forEach(b=>{
     b.onclick=async()=>{ await salvarCapacidadeSemanal(b.dataset.capsemReset,b.dataset.capsemSemana,null); render(); };
   });
@@ -4960,10 +5035,10 @@ function viewPainel(v){
   });
   if($("#kpi-captacao")) $("#kpi-captacao").onclick=()=>abrirDetalheReceitaPortfolio(projetosCaptacao,
     "◈ Captação (previsto) — por projeto",
-    "Projetos da sessão \"Captação\" ainda com chance real de virar receita (status 01 a 04, 07, 09 e 10 — ou seja, tudo exceto declinados, não submetidos e não aprovados), ordenados do maior para o menor valor pleiteado. Propostas nos status \"05 - Declinado\", \"06 - Não Submetido\" ou \"08 - Não Aprovado\" não entram nesse total. Assim que um projeto é aprovado/contratado, ele é convertido para \"Gestão de Projetos\" e passa a contar em \"Receita já captada\". Clique num projeto para abri-lo e conferir/corrigir o campo \"Receita / Valor do projeto\".");
+    "Projetos da sessão \"Captação\" ainda com chance real de virar receita (status 01 a 04, 07, 09 e 10 — ou seja, tudo exceto declinados, não submetidos e não aprovados), ordenados do maior para o menor valor pleiteado. Propostas nos status \"05 - Declinado\", \"06 - Não Submetido\" ou \"08 - Não Aprovado\" não entram nesse total. Assim que um projeto é aprovado/contratado, ele é convertido para \"Gestão de Projetos\" e passa a contar em \"Receita já captada\". Clique num projeto para abri-lo e conferir/corrigir o campo \"Receita SENAI\".");
   if($("#kpi-receita")) $("#kpi-receita").onclick=()=>abrirDetalheReceitaPortfolio(projetosNaoCaptacao,
     "💰 Receita já captada — por projeto",
-    "Todos os projetos do portfólio, exceto os que ainda estão em Captação, ordenados do maior para o menor valor contratado. Clique num projeto para abri-lo e conferir/corrigir o campo \"Receita / Valor do projeto\".");
+    "Todos os projetos do portfólio, exceto os que ainda estão em Captação, ordenados do maior para o menor valor contratado. Clique num projeto para abri-lo e conferir/corrigir o campo \"Receita SENAI\".");
 }
 
 // Raio-x de "Captação (previsto)" / "Receita já captada": lista os projetos
@@ -4973,7 +5048,7 @@ function viewPainel(v){
 // modal conforme o cartão de origem (Captação × Receita já captada).
 function abrirDetalheReceitaPortfolio(ps,titulo,descricao){
   titulo=titulo||"💰 Receita do portfólio — por projeto";
-  descricao=descricao||'Todos os projetos, de todas as sessões, ordenados do maior para o menor valor contratado. Clique num projeto para abri-lo e conferir/corrigir o campo "Receita / Valor do projeto".';
+  descricao=descricao||'Todos os projetos, de todas as sessões, ordenados do maior para o menor valor contratado. Clique num projeto para abri-lo e conferir/corrigir o campo "Receita SENAI".';
   const ordenado=ps.slice().sort((a,b)=>(+b.receita||0)-(+a.receita||0));
   const total=ordenado.reduce((s,p)=>s+(+p.receita||0),0);
   const linhas=ordenado.map(p=>`
@@ -4989,7 +5064,7 @@ function abrirDetalheReceitaPortfolio(ps,titulo,descricao){
       <div class="help-banner" style="margin-bottom:14px"><span>ℹ️</span><span>
         ${descricao}</span></div>
       <div style="max-height:55vh;overflow-y:auto" class="table-wrap">
-        <table><thead><tr><th>Projeto</th><th class="num">Receita</th></tr></thead>
+        <table><thead><tr><th>Projeto</th><th class="num">Receita SENAI</th></tr></thead>
         <tbody>${linhas||`<tr><td colspan="2" style="text-align:center;color:var(--ink-faint);padding:20px">Nenhum projeto.</td></tr>`}</tbody></table>
       </div>
       <div style="text-align:right;margin-top:10px;font-weight:600">Total: ${fmtBRL(total)}</div>
@@ -5454,12 +5529,14 @@ function abrirOrigemHoras(){
   const todas=horasConsolidadas().map(h=>Object.assign({},h,{origem:h.origem||"apontamento"}));
   const ano=ST.dashYear;
   const cats=[...new Set(todas.map(h=>h.categoriaId||""))];
-  const estado={mes:"",cat:"",origem:""};
+  const estado={mes:"",cat:"",origem:"",colab:ST.dashColab||""};
+  const colabs=[...new Set(todas.map(h=>h.colaboradorId||""))].filter(Boolean).sort((a,b)=>nomeColab(a).localeCompare(nomeColab(b),"pt-BR"));
   $("#modal-root").innerHTML=`
   <div class="overlay"><div class="modal wide" style="max-width:1000px">
     <div class="modal-head"><h3>Origem das horas executadas — ${ano}</h3></div>
     <div class="modal-body">
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        ${colabs.length>1?`<select class="select" id="oh-colab"><option value="">Todos os colaboradores</option>${colabs.map(c=>`<option value="${esc(c)}" ${c===estado.colab?"selected":""}>${esc(nomeColab(c))}</option>`).join("")}</select>`:""}
         <select class="select" id="oh-mes"><option value="">Todos os meses</option>${MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("")}</select>
         <select class="select" id="oh-cat"><option value="">Todas as categorias</option>${cats.map(c=>`<option value="${esc(c)}">${esc(c?nomeCategoria(c):"Sem categoria")}</option>`).join("")}</select>
         <select class="select" id="oh-orig"><option value="">Todas as origens</option>${Object.entries(ORIG).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
@@ -5472,6 +5549,7 @@ function abrirOrigemHoras(){
   function desenhar(){
     const lista=todas.filter(h=>yearOf(h.data)===ano
       && (!estado.mes || parseInt((h.data||"").slice(5,7),10)===+estado.mes)
+      && (!estado.colab || (h.colaboradorId||"")===estado.colab)
       && (!estado.cat || (h.categoriaId||"")===estado.cat)
       && (!estado.origem || h.origem===estado.origem))
       .sort((a,b)=>(a.data||"").localeCompare(b.data||"")||(b.horas-a.horas));
@@ -5497,6 +5575,7 @@ function abrirOrigemHoras(){
           <td>${esc(det)}${fut?" — data futura, não contada":""}</td></tr>`;}).join("")}</tbody></table>`
       :`<div class="empty" style="padding:16px">Nenhum registro.</div>`;
   }
+  if($("#oh-colab")) $("#oh-colab").onchange=e=>{ estado.colab=e.target.value; desenhar(); };
   $("#oh-mes").onchange=e=>{ estado.mes=e.target.value; desenhar(); };
   $("#oh-cat").onchange=e=>{ estado.cat=e.target.value; desenhar(); };
   $("#oh-orig").onchange=e=>{ estado.origem=e.target.value; desenhar(); };
@@ -5571,6 +5650,35 @@ function ordenarProjetos(lista, criterio){
   }
   return arr;
 }
+// CAPTAÇÃO: ordenação ao clicar no título de qualquer coluna (clique de novo inverte)
+const CAPT_NUMERICAS=new Set(["receita","andamento"]);
+const CAPT_CHAVES={
+  nome:p=>p.nome||"",
+  cliente:p=>p.cliente||"",
+  pontoFocal:p=>p.pontoFocal||"",
+  statusCaptacao:p=>{ const i=STATUS_CAPTACAO.indexOf(p.statusCaptacao); return i<0?"":i; },
+  periodo:p=>p.dataInicio||"",
+  receita:p=>+p.receita||0,
+  andamento:p=>progressoProjeto(p.id),
+  statusProjeto:p=>ORDEM_STATUS_PORTFOLIO[statusCalculado(p)]??""
+};
+function ordenarCaptacao(lista){
+  const {col,dir}=ST.captSort||{col:"nome",dir:"asc"};
+  const chave=CAPT_CHAVES[col]||CAPT_CHAVES.nome;
+  const mult=dir==="desc"?-1:1;
+  const porNome=(a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR",{sensitivity:"base"});
+  return lista.slice().sort((a,b)=>{
+    const ka=chave(a), kb=chave(b);
+    const va=(ka===""||ka==null), vb=(kb===""||kb==null);
+    if(va&&vb) return porNome(a,b);
+    if(va) return 1;          // sem valor vai sempre para o final
+    if(vb) return -1;
+    const r=(typeof ka==="number"&&typeof kb==="number")
+      ? ka-kb
+      : String(ka).localeCompare(String(kb),"pt-BR",{sensitivity:"base",numeric:true});
+    return r!==0 ? r*mult : porNome(a,b);
+  });
+}
 function viewPortfolio(v){
   const sessaoId=ST.sessaoAtiva||null;
   const direto=projetoAberturaDireta(sessaoId);
@@ -5593,15 +5701,23 @@ function viewPortfolio(v){
   const ehCapt=(sessaoId==="captacao");
   const kOrd=ehCapt?"portfolioOrdenarCaptacao":"portfolioOrdenar";
   ST[kOrd]=ST[kOrd]||(ehCapt?"nome":"status");
+  if(ehCapt && !ST.captSort) ST.captSort={col:"nome",dir:"asc"};
   const q=(ST.search.portfolio||"").toLowerCase();
   const buscados=ps.filter(p=>!q||p.nome.toLowerCase().includes(q)||(p.codigo||"").toLowerCase().includes(q)||(p.cliente||"").toLowerCase().includes(q)||(p.pontoFocal||"").toLowerCase().includes(q));
   // projetos "Concluído" ficam escondidos por padrão; o botão-filtro no
   // toolbar liga/desliga a exibição deles.
   const concluidosOcultos=buscados.filter(p=>statusCalculado(p)==="Concluído").length;
   const visiveis=ST.portfolioMostrarConcluidos?buscados:buscados.filter(p=>statusCalculado(p)!=="Concluído");
-  const filtered=ordenarProjetos(visiveis, ST[kOrd]);
+  const filtered=ehCapt?ordenarCaptacao(visiveis):ordenarProjetos(visiveis, ST[kOrd]);
 
   const verFin=temArea("financeiro") && !ehCapt; // Captação não mostra Despesas/Margem
+  // cabeçalho de coluna: na Captação vira botão de ordenação (▲ crescente · ▼ decrescente)
+  const thS=(key,label,extra="",cls="")=>{
+    if(!ehCapt) return `<th${cls?` class="${cls}"`:""}${extra}>${label}</th>`;
+    const at=(ST.captSort&&ST.captSort.col===key)?ST.captSort.dir:null;
+    return `<th class="th-sort ${cls}" data-sort="${key}" tabindex="0" role="button" title="Clique para ordenar"
+      aria-sort="${at==="asc"?"ascending":at==="desc"?"descending":"none"}"${extra}>${label}<span class="sort-ind">${at==="asc"?"▲":at==="desc"?"▼":"↕"}</span></th>`;
+  };
   const rows=filtered.map(p=>{
     const prog=progressoProjeto(p.id);
     const margem=margemProjeto(p);
@@ -5631,12 +5747,12 @@ function viewPortfolio(v){
   v.innerHTML=`
   <div class="toolbar">
     <input class="search" id="q" placeholder="Buscar por nome, código, cliente ou ponto focal…" value="${esc(ST.search.portfolio||"")}">
-    <div class="field-inline">Ordenar por
+    ${ehCapt?`<div class="field-inline" style="color:var(--ink-faint)">Clique no título de uma coluna para ordenar</div>`:`<div class="field-inline">Ordenar por
       <select class="select" id="ord-portfolio">
         <option value="status" ${ST[kOrd]==="status"?"selected":""}>Status</option>
         <option value="nome" ${ST[kOrd]==="nome"?"selected":""}>Nome (A-Z)</option>
         <option value="data" ${ST[kOrd]==="data"?"selected":""}>Data de início (mais recente)</option>
-      </select></div>
+      </select></div>`}
     <button class="btn${ST.portfolioMostrarConcluidos?" active":""}" id="btn-concluidos">
       ${ST.portfolioMostrarConcluidos?"✓ ":""}Mostrar concluídos${concluidosOcultos>0&&!ST.portfolioMostrarConcluidos?" ("+concluidosOcultos+")":""}
     </button>
@@ -5645,14 +5761,25 @@ function viewPortfolio(v){
   </div>
   <div class="card table-wrap">
     <table><thead><tr>
-      <th${ehCapt?' style="width:26%"':""}>Projeto</th>${ehCapt?`<th style="width:12%">Cliente</th><th style="width:11%">Ponto Focal</th>`:""}<th${ehCapt?' style="width:14%"':""}>${ehCapt?"Status de captação":"Status"}</th><th>Período</th>
-      <th class="num">Receita</th>${verFin?`<th class="num">Despesas</th><th class="num">Margem</th>`:""}
-      <th style="min-width:${ehCapt?96:140}px">Andamento</th>${ehCapt?`<th style="width:9%">Status do projeto</th>`:""}<th></th>
+      ${thS("nome","Projeto",ehCapt?' style="width:26%"':"")}${ehCapt?thS("cliente","Cliente",' style="width:12%"')+thS("pontoFocal","Ponto Focal",' style="width:11%"'):""}${thS("statusCaptacao",ehCapt?"Status de captação":"Status",ehCapt?' style="width:14%"':"")}${thS("periodo","Período")}
+      ${thS("receita","Receita SENAI","","num")}${verFin?`<th class="num">Despesas</th><th class="num">Margem</th>`:""}
+      ${thS("andamento","Andamento",` style="min-width:${ehCapt?96:140}px"`)}${ehCapt?thS("statusProjeto","Status do projeto",' style="width:9%"'):""}<th></th>
     </tr></thead><tbody>${rows||`<tr><td colspan="${(verFin?8:6)+(ehCapt?3:0)}" style="text-align:center;color:var(--ink-faint);padding:30px">Nenhum projeto encontrado.</td></tr>`}</tbody></table>
   </div>`;
 
   $("#q").oninput=e=>{ ST.search.portfolio=e.target.value; viewPortfolio(v); };
-  $("#ord-portfolio").onchange=e=>{ ST[kOrd]=e.target.value; viewPortfolio(v); };
+  if($("#ord-portfolio")) $("#ord-portfolio").onchange=e=>{ ST[kOrd]=e.target.value; viewPortfolio(v); };
+  v.querySelectorAll("th[data-sort]").forEach(th=>{
+    const acionar=()=>{
+      const col=th.dataset.sort, atual=ST.captSort||{col:"nome",dir:"asc"};
+      ST.captSort=(atual.col===col)
+        ? {col,dir:atual.dir==="asc"?"desc":"asc"}
+        : {col,dir:CAPT_NUMERICAS.has(col)?"desc":"asc"};   // valores: maior primeiro; textos/datas: A-Z
+      viewPortfolio(v);
+    };
+    th.onclick=acionar;
+    th.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); acionar(); } };
+  });
   $("#btn-concluidos").onclick=()=>{ ST.portfolioMostrarConcluidos=!ST.portfolioMostrarConcluidos; viewPortfolio(v); };
   v.querySelectorAll("[data-pid]").forEach(tr=>{
     tr.onclick=e=>{ if(e.target.closest("[data-edit],[data-del]")) return;
@@ -5817,10 +5944,13 @@ function projResumo(c,p){
   c.innerHTML=`
   ${bannerConversao}
   ${cfgAtual.ocultarKpisResumo?"":`
-  <div class="grid ${verFinResumo?"g4":"g2"}">
-    <div class="card kpi"><div class="lbl">Valor do projeto</div>
+  <div class="grid ${verFinResumo?"g5":"g3"}">
+    <div class="card kpi"><div class="lbl">Valor total do projeto</div>
+      <div class="val" style="font-size:21px">${p.valorTotalProjeto!=null&&p.valorTotalProjeto!==""?fmtBRL(+p.valorTotalProjeto):"—"}</div>
+      <div class="sub">${campoOcultoSessao(p,"cliente")?"Todas as entidades":esc(p.cliente||"Sem cliente definido")}</div></div>
+    <div class="card kpi"><div class="lbl">Receita SENAI</div>
       <div class="val" style="font-size:21px">${fmtBRL(receita)}</div>
-      <div class="sub">${campoOcultoSessao(p,"cliente")?"":esc(p.cliente||"Sem cliente definido")}</div></div>
+      <div class="sub">${(+p.valorTotalProjeto>0&&receita>0)?fmtNum(receita/(+p.valorTotalProjeto)*100,1)+"% do valor total":"Base de despesas e margem"}</div></div>
     ${verFinResumo?`<div class="card kpi"><div class="lbl">Despesas (total)</div>
       <div class="val" style="font-size:21px">${fmtBRL(despTotal)}</div>
       <div class="sub">Realizado ${fmtBRL(despReal)} · Previsto ${fmtBRL(despPrev)}</div></div>
@@ -6682,7 +6812,7 @@ function projFinanceiro(c,p){
 
   c.innerHTML=`
   <div class="grid g4">
-    <div class="card kpi"><div class="lbl">Receita contratada</div><div class="val" style="font-size:20px">${fmtBRL(p.receita)}</div></div>
+    <div class="card kpi"><div class="lbl">Receita SENAI</div><div class="val" style="font-size:20px">${fmtBRL(p.receita)}</div></div>
     <div class="card kpi"><div class="lbl">Receita lançada</div><div class="val" style="font-size:20px;color:var(--ok)">${fmtBRL(receitaLanc)}</div></div>
     <div class="card kpi"><div class="lbl">Despesa realizada</div><div class="val" style="font-size:20px;color:var(--danger)">${fmtBRL(despReal)}</div></div>
     <div class="card kpi"><div class="lbl">Despesa prevista</div><div class="val" style="font-size:20px;color:var(--warn)">${fmtBRL(despPrev)}</div></div>
@@ -8948,7 +9078,7 @@ function gerarHtmlRelatorioProjeto(p){
     if(lancs.length||p.receita){
       finHtml=`<h2>Resumo financeiro</h2>
         <dl class="meta">
-          <dt>Receita do projeto:</dt><dd>${fmtBRL(p.receita||0)}</dd>
+          <dt>Receita SENAI:</dt><dd>${fmtBRL(p.receita||0)}</dd>
           <dt>Despesas previstas:</dt><dd>${fmtBRL(despPrev)}</dd>
           <dt>Despesas realizadas:</dt><dd>${fmtBRL(despReal)}</dd>
           <dt>Margem prevista:</dt><dd>${fmtNum(margem,1)}%</dd>
@@ -10275,11 +10405,13 @@ function formProjeto(p,sessaoIdDefault){
         ? {key:"dataFim",label:"Data de término prevista",type:"date",allowIndeterminate:true,
             help:"Marque \"Data indeterminada\" para rotinas sem previsão de término."}
         : {key:"dataFim",label:"Data de término prevista",type:"date"},
-      {key:"receita",label:cfg.rotuloReceita||"Receita / Valor do projeto (R$)",type:"number",min:0,
-        placeholder:"0,00",help:"Valor total contratado do projeto"},
+      {key:"receita",label:cfg.rotuloReceita||"Receita SENAI (R$)",type:"number",min:0,
+        placeholder:"0,00",help:"Parte do SENAI: base do controle de despesas e da margem"},
+      {key:"valorTotalProjeto",label:"Valor total do projeto (R$)",type:"number",min:0,
+        placeholder:"0,00",help:"Valor total captado, somando todas as entidades participantes"},
       {key:"descricao",label:"Descrição / Escopo",type:"textarea",full:true,
         placeholder:"Objetivo e escopo resumido do projeto"}
-    ].filter(f=>!ocultos.has(f.key));
+    ].filter(f=>!ocultos.has(f.key) && !(f.key==="valorTotalProjeto" && ocultos.has("receita")));
     return layoutProjeto([...base, ...extras]);
   }
 
@@ -10294,13 +10426,15 @@ function formProjeto(p,sessaoIdDefault){
     const tres=comPonto&&comGer;
     const span={
       nome:12, descricao:12,
-      sessaoId: comPrazo?2:3, codigo:3, dataInicio: comPrazo?2:3, dataFim: comPrazo?2:3, prazoSubmissao:3,
+      sessaoId: comPrazo?2:3, codigo: comPrazo?2:3, dataInicio: comPrazo?2:3, dataFim:3, prazoSubmissao:3,
+      localEvento:12, dataEvento:3, dataEventoFim:3, publicoEstimado:6,
       cliente: tres?4:6, gerente: tres?4:6, pontoFocal: tres?4:6,
       orgaoEdital:6, statusCaptacao:6,
-      valorEdital:4, valorSenai:4, receita: comSenai?4:6
+      valorEdital:4, valorSenai:4, receita: comSenai?4:6, valorTotalProjeto: comSenai?4:6
     };
     const ordem=["nome","descricao","sessaoId","codigo","dataInicio","dataFim","prazoSubmissao",
-      "cliente","gerente","pontoFocal","orgaoEdital","statusCaptacao","valorEdital","valorSenai","receita"];
+      "cliente","gerente","pontoFocal","orgaoEdital","statusCaptacao","valorEdital","valorSenai","receita","valorTotalProjeto",
+      "localEvento","dataEvento","dataEventoFim","publicoEstimado"];
     const pos=k=>{ const i=ordem.indexOf(k); return i<0?999:i; };
     return campos.map((f,i)=>({f,i}))
       .sort((a,b)=>(pos(a.f.key)-pos(b.f.key))||(a.i-b.i))
@@ -10320,6 +10454,10 @@ function formProjeto(p,sessaoIdDefault){
       onFieldChange:(vv,key)=>{ if(key==="sessaoId"||key==="modalidade") abrir(vv); },
       onSave:async(v)=>{
         v.receita=parseFloat(v.receita)||0;
+        if(v.dataEvento && v.dataEventoFim && v.dataEventoFim<v.dataEvento){
+          const er=new Error("O término do evento não pode ser anterior ao início.");
+          er.validacao=true; throw er;
+        }
         // demais campos numéricos do formulário (ex.: valorEdital, cargaHoraria,
         // vagas, publicoEstimado) são opcionais: se vierem vazios ("") o Postgres
         // rejeita com "invalid input syntax for type numeric", então aqui eles
