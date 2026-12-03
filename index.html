@@ -138,8 +138,9 @@
   .pn-lbl{display:flex;align-items:center;gap:7px;font-family:var(--fh);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);white-space:nowrap}
   .pn-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
   .pn-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-  .pn-val{font-family:var(--fh);font-size:21px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
-  .pn-n{font-size:12.5px;font-weight:700;color:var(--accent);white-space:nowrap}
+  .pn-big{font-family:var(--fh);font-size:24px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
+  .pn-unit{font-size:13px;font-weight:600;color:var(--ink-soft);letter-spacing:0;margin-left:6px}
+  .pn-money{font-size:14px;font-weight:700;color:var(--accent);white-space:nowrap}
   .pn-sub{font-size:11.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media(max-width:1280px){.g6{grid-template-columns:repeat(3,1fr)}}
   @media(max-width:1080px){.g3,.g4,.g5,.g6{grid-template-columns:repeat(2,1fr)}}
@@ -4729,13 +4730,13 @@ function viewPainel(v){
     const tot=f.lista.reduce((t,p)=>t+f.val(p),0), n=f.lista.length, sub=SUB_PN[f.k]||f.sub;
     return `<div class="card pn-tile click" data-funil="${f.k}" title="${esc(f.sub)} — clique para ver o detalhamento por projeto">
       <div class="pn-lbl"><span class="pn-dot" style="background:${f.cor}"></span>${f.nome}</div>
-      <div class="pn-row">${kpiValores?`<span class="pn-val" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</span>`:""}<span class="pn-n">${n} ${n===1?"projeto":"projetos"}</span></div>
+      <div class="pn-row"><span class="pn-big">${n}<span class="pn-unit">${n===1?"projeto":"projetos"}</span></span>${kpiValores?`<span class="pn-money" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</span>`:""}</div>
       <div class="pn-sub">${kpiValores?sub:esc(f.sub)}</div></div>`; };
   const nAlertasPrazo=alertas.filter(a=>a.tipo==="fisico"||a.tipo==="financeiro").length;
   const nVencidos=alertas.filter(a=>a.sev==="danger").length;
   const cardAlertas=`<div class="card pn-tile">
       <div class="pn-lbl"><span class="pn-dot" style="background:${nAlertasPrazo?"var(--danger)":"var(--ok)"}"></span>Alertas de prazos</div>
-      <div class="pn-row"><span class="pn-val">${nAlertasPrazo}</span><span class="pn-n" style="color:${nVencidos?"var(--danger)":"var(--ink-soft)"}">${nVencidos} vencido(s)</span></div>
+      <div class="pn-row"><span class="pn-big">${nAlertasPrazo}<span class="pn-unit">alertas</span></span><span class="pn-money" style="color:${nVencidos?"var(--danger)":"var(--ink-soft)"}">${nVencidos} vencido(s)</span></div>
       <div class="pn-sub">Atividades e lançamentos com prazo próximo ou vencido</div></div>`;
   const F=k=>FUNIL.find(f=>f.k===k);
   const kpis=`
