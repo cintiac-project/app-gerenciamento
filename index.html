@@ -2519,6 +2519,41 @@ function motivoCancelamentoAuto(p){
   if(todas.length && todas.every(a=>a.status==="Cancelada")) return "Todas as atividades do cronograma foram canceladas.";
   return "";
 }
+/* ===== VIGÊNCIA E RECEITA POR ANO ===== */
+// anos em que o projeto tem vigência: do ano de início até o ano da conclusão
+// (ou do término previsto; sem datas, até o ano atual). Inclui anos com valor informado.
+function anosDoProjeto(p){
+  const hojeAno=+todayStr().slice(0,4);
+  const ai=+((p.dataInicio||"").slice(0,4))||hojeAno;
+  let af=+(((p.dataConclusao||p.dataFim)||"").slice(0,4))||hojeAno;
+  if(af<ai) af=ai;
+  const set=new Set();
+  for(let y=ai;y<=af;y++) set.add(y);
+  const por=p.receitaPorAno;
+  if(por&&typeof por==="object") Object.keys(por).forEach(k=>{ if(+k) set.add(+k); });
+  return [...set].sort((a,b)=>a-b);
+}
+// Receita SENAI atribuída a um ano: o valor informado na aba Financeiro; se a divisão
+// ainda não foi informada, estimativa proporcional aos dias do projeto em cada ano.
+function receitaDoAno(p,ano){
+  const total=+p.receita||0, por=p.receitaPorAno;
+  if(por&&typeof por==="object"&&Object.keys(por).length) return +por[String(ano)]||0;
+  const anos=anosDoProjeto(p);
+  if(!anos.includes(ano)) return 0;
+  if(anos.length===1) return total;
+  const ini=p.dataInicio||(anos[0]+"-01-01"), fim=(p.dataConclusao||p.dataFim)||todayStr();
+  if(fim<ini) return ano===anos[0]?total:0;
+  const s0=ini>ano+"-01-01"?ini:ano+"-01-01", e0=fim<ano+"-12-31"?fim:ano+"-12-31";
+  if(e0<s0) return 0;
+  return total*(daysBetween(s0,e0)+1)/(daysBetween(ini,fim)+1);
+}
+function anoConclusaoProjeto(p){
+  if(p.dataConclusao) return p.dataConclusao.slice(0,4);
+  let d=""; DB.data.atividades.filter(a=>a.projetoId===p.id && a.status!=="Cancelada")
+    .forEach(a=>{ const x=a.dataFimReal||a.dataFimPrev||""; if(x>d) d=x; });
+  return (d||p.dataFim||"").slice(0,4);
+}
+function projetoConcluido(p){ return !!p.dataConclusao || statusCalculado(p)==="Concluído"; }
 function statusCalculado(p){
   // Cancelado manualmente prevalece
   if(p.status==="Cancelado") return "Cancelado";
@@ -4652,36 +4687,42 @@ function viewPainel(v){
   // valores em R$: só para quem não é Colaborador; margem e despesas, só com Financeiro
   const kpiValores=!ehPerfilColaborador(), kpiMargem=verFinanceiro;
   const nKpis=2+(kpiValores?2:0)+(kpiMargem?1:0);
-  // FUNIL: quantidade de projetos e Receita SENAI por etapa (etapas excludentes; Total = soma).
-  // Captação: 01–04 = Em Estruturação · 07 = Submetidos · 09–10 = Aprovados (aguardando conversão).
-  // Gestão de Projetos: ativos = Em Execução · concluídos = Executados.
-  const pf=p=>(p.statusCaptacao||"").slice(0,2), emCapt=ps.filter(p=>p.sessaoId==="captacao"), emGest=ps.filter(p=>p.sessaoId==="gestao_projetos");
+  // PAINEL em 3 linhas de 2 quadros (quantidade de projetos + Receita SENAI):
+  //  1) Em Estruturação · Submetidos  → juntos formam a captação prevista
+  //  2) Em Execução (ativos da sessão Gestão de Projetos) · Alertas de prazo
+  //  3) Concluídos no ano · Total (em execução + concluídos no ano)
+  const anoVigente=+todayStr().slice(0,4);
+  const pf=p=>(p.statusCaptacao||"").slice(0,2), emCapt=projetosCaptacao;
+  // Em Execução / Concluídos olham TODAS as sessões, exceto o Funil de Captação (aprovados migram).
+  // A receita é a do ano vigente (aba Financeiro › Receita SENAI por ano).
+  const emProj=ps.filter(p=>p.sessaoId!=="captacao");
+  const recAno=p=>receitaDoAno(p,anoVigente);
+  const fSubm=emCapt.filter(p=>pf(p)==="07");
+  const fEstr=emCapt.filter(p=>pf(p)!=="07");
+  const fExec=emProj.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
+  const fConc=emProj.filter(p=>projetoConcluido(p) && +anoConclusaoProjeto(p)===anoVigente);
+  const totRec=p=>+p.receita||0;
   const FUNIL=[
-    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:emCapt.filter(p=>["01","02","03","04"].includes(pf(p)))},
-    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:emCapt.filter(p=>pf(p)==="07")},
-    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:emCapt.filter(p=>["09","10"].includes(pf(p)))},
-    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:emGest.filter(p=>["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)))},
-    {k:"conc",nome:"Executados",cor:"var(--gold)",lista:emGest.filter(p=>statusCalculado(p)==="Concluído")}
+    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:fEstr,val:totRec,sub:"Captação em estruturação"},
+    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:fSubm,val:totRec,sub:"Captação submetida e em acompanhamento"},
+    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:fExec,val:recAno,ano:true,sub:"Projetos ativos (exceto Funil de Captação)"},
+    {k:"conc",nome:"Concluídos",cor:"var(--ok)",lista:fConc,val:recAno,ano:true,sub:"Concluídos em "+anoVigente},
+    {k:"total",nome:"Total",cor:"var(--ink-soft)",lista:[...fExec,...fConc],val:recAno,ano:true,sub:"Em execução + concluídos em "+anoVigente}
   ];
-  FUNIL.push({k:"total",nome:"Total",cor:"var(--ink-soft)",lista:FUNIL.flatMap(f=>f.lista)});
-  const funilHtml=kpiValores?`<div class="grid g6" style="margin-bottom:14px">${FUNIL.map(f=>{
-    const tot=f.lista.reduce((t,p)=>t+(+p.receita||0),0);
+  const cardFunil=f=>{
+    const tot=f.lista.reduce((t,p)=>t+f.val(p),0);
     return `<div class="card kpi" data-funil="${f.k}" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:${f.cor}"></span>${f.nome}</div>
       <div style="font-size:13px;font-weight:700;color:var(--accent);margin:2px 0">${f.lista.length} ${f.lista.length===1?"projeto":"projetos"}</div>
-      <div class="val" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</div><div class="sub">Receita SENAI · clique para detalhar</div></div>`;}).join("")}</div>`:"";
-  const kpis=funilHtml+`
-  <div class="grid ${nKpis===5?"g5":nKpis===4?"g4":"g2"}">
-    <div class="card kpi"><div class="lbl"><span class="dot" style="background:var(--accent)"></span>Projetos ativos</div>
-      <div class="val">${ativos.length}</div><div class="sub">${ps.length} no portfólio</div></div>
-    ${kpiValores?`<div class="card kpi" id="kpi-captacao" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:var(--warn)"></span>Captação (previsto)</div>
-      <div class="val" title="${fmtBRL(captacaoPrevista)}">${fmtBRLResumo(captacaoPrevista)}</div><div class="sub">${projetosCaptacao.length} projeto(s) · valor pleiteado em propostas/editais · clique para detalhar</div></div>
-    <div class="card kpi" id="kpi-receita" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:var(--info)"></span>Receita já captada</div>
-      <div class="val" title="${fmtBRL(receitaCaptada)}">${fmtBRLResumo(receitaCaptada)}</div><div class="sub">${projetosNaoCaptacao.length} projeto(s) · valor contratado do portfólio · clique para detalhar</div></div>`:""}
-    ${kpiMargem?`<div class="card kpi"><div class="lbl"><span class="dot" style="background:var(--gold)"></span>Margem média</div>
-      <div class="val">${margemMedia==null?"—":fmtNum(margemMedia,1)+"%"}</div>
-      <div class="sub">Despesas: ${fmtBRL(despesaTotal)}</div></div>`:""}
-    <div class="card kpi"><div class="lbl"><span class="dot" style="background:${alertas.some(a=>a.tipo==="fisico"||a.tipo==="financeiro")?"var(--danger)":"var(--ok)"}"></span>Alertas de prazo</div>
-      <div class="val">${alertas.filter(a=>a.tipo==="fisico"||a.tipo==="financeiro").length}</div><div class="sub">${alertas.filter(a=>a.sev==="danger").length} vencido(s)</div></div>
+      ${kpiValores?`<div class="val" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</div><div class="sub">Receita SENAI${f.ano?" de "+anoVigente:""} · ${f.sub} · clique para detalhar</div>`:`<div class="sub">${f.sub}</div>`}</div>`; };
+  const nAlertasPrazo=alertas.filter(a=>a.tipo==="fisico"||a.tipo==="financeiro").length;
+  const cardAlertas=`<div class="card kpi"><div class="lbl"><span class="dot" style="background:${nAlertasPrazo?"var(--danger)":"var(--ok)"}"></span>Alertas de prazos</div>
+      <div class="val">${nAlertasPrazo}</div><div class="sub">${alertas.filter(a=>a.sev==="danger").length} vencido(s)</div></div>`;
+  const F=k=>FUNIL.find(f=>f.k===k);
+  const kpis=`
+  <div class="grid g2" style="margin-bottom:14px">
+    ${cardFunil(F("estr"))}${cardFunil(F("subm"))}
+    ${cardFunil(F("exec"))}${cardAlertas}
+    ${cardFunil(F("conc"))}${cardFunil(F("total"))}
   </div>`;
 
   /* dados dos gráficos por período (mês / semestre / ano escolhido) e colaborador */
@@ -5061,7 +5102,10 @@ function viewPainel(v){
   });
   v.querySelectorAll("[data-funil]").forEach(el=>{
     el.onclick=()=>{ const f=FUNIL.find(x=>x.k===el.dataset.funil);
-      abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto","Projetos desta etapa do funil, do maior para o menor valor de Receita SENAI. Clique num projeto para abri-lo."); };
+      abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto",
+        f.ano?"Projetos desta etapa, do maior para o menor valor de Receita SENAI atribuída a "+anoVigente+" (aba Financeiro › Receita SENAI por ano). Clique num projeto para abri-lo."
+             :"Projetos desta etapa do funil, do maior para o menor valor de Receita SENAI. Clique num projeto para abri-lo.",
+        f.val,f.ano?"Receita SENAI "+anoVigente:"Receita SENAI"); };
   });
   if($("#kpi-captacao")) $("#kpi-captacao").onclick=()=>abrirDetalheReceitaPortfolio(projetosCaptacao,
     "◈ Captação (previsto) — por projeto",
@@ -5076,15 +5120,16 @@ function viewPainel(v){
 // para achar rapidamente algum projeto com valor errado/esquecido sem
 // precisar abrir sessão por sessão. titulo/descricao customizam o texto do
 // modal conforme o cartão de origem (Captação × Receita já captada).
-function abrirDetalheReceitaPortfolio(ps,titulo,descricao){
+function abrirDetalheReceitaPortfolio(ps,titulo,descricao,valorFn,rotuloValor){
+  const val=valorFn||(p=>+p.receita||0);
   titulo=titulo||"💰 Receita do portfólio — por projeto";
   descricao=descricao||'Todos os projetos, de todas as sessões, ordenados do maior para o menor valor contratado. Clique num projeto para abri-lo e conferir/corrigir o campo "Receita SENAI".';
-  const ordenado=ps.slice().sort((a,b)=>(+b.receita||0)-(+a.receita||0));
-  const total=ordenado.reduce((s,p)=>s+(+p.receita||0),0);
+  const ordenado=ps.slice().sort((a,b)=>val(b)-val(a));
+  const total=ordenado.reduce((s,p)=>s+val(p),0);
   const linhas=ordenado.map(p=>`
     <tr class="clickable" data-abrir-proj="${p.id}">
       <td>${rotuloProjetoHtml(p)}<div style="font-size:11.5px;color:var(--ink-faint)">${esc(nomeSessao(p.sessaoId)||"")}</div></td>
-      <td class="num" style="${(+p.receita||0)===0?"color:var(--ink-faint)":""}">${fmtBRL(p.receita)}</td>
+      <td class="num" style="${val(p)===0?"color:var(--ink-faint)":""}">${fmtBRL(val(p))}</td>
     </tr>`).join("");
   $("#modal-root").innerHTML=`
   <div class="overlay"><div class="modal wide">
@@ -5094,7 +5139,7 @@ function abrirDetalheReceitaPortfolio(ps,titulo,descricao){
       <div class="help-banner" style="margin-bottom:14px"><span>ℹ️</span><span>
         ${descricao}</span></div>
       <div style="max-height:55vh;overflow-y:auto" class="table-wrap">
-        <table><thead><tr><th>Projeto</th><th class="num">Receita SENAI</th></tr></thead>
+        <table><thead><tr><th>Projeto</th><th class="num">${rotuloValor||"Receita SENAI"}</th></tr></thead>
         <tbody>${linhas||`<tr><td colspan="2" style="text-align:center;color:var(--ink-faint);padding:20px">Nenhum projeto.</td></tr>`}</tbody></table>
       </div>
       <div style="text-align:right;margin-top:10px;font-weight:600">Total: ${fmtBRL(total)}</div>
@@ -5839,6 +5884,20 @@ function delProjeto(id){
   });
 }
 
+// Projetos da Captação já aprovados (09) ou contratados (10) passam sozinhos para a sessão de projetos.
+async function migrarAprovadosCaptacao(){
+  try{
+    if(!podeEditarDados()) return;
+    const cv=(cfgSessao("captacao")||{}).conversao; if(!cv) return;
+    const pend=DB.data.projetos.filter(p=>p.sessaoId==="captacao" && [].concat(cv.statusGatilho).includes(p[cv.statusField]));
+    let ok=0;
+    for(const p of pend){
+      try{ await sbUpdate("projetos",p.id,{sessao_id:cv.destino}); p.sessaoId=cv.destino; ok++; }
+      catch(e){ console.warn("[PMO] não migrou:",p.nome,e); }
+    }
+    if(ok) toast(ok+" projeto(s) aprovado(s)/contratado(s) migrado(s) para \""+nomeSessao(cv.destino)+"\".");
+  }catch(e){ console.warn("[PMO] migração automática:",e); }
+}
 function converterEmProjeto(p, destinoSessaoId){
   confirmar(`Converter "${p.nome}" em projeto?`,
     `O registro vai passar da sessão "${nomeSessao(p.sessaoId)}" para "${nomeSessao(destinoSessaoId)}", `+
@@ -6840,6 +6899,19 @@ function projFinanceiro(c,p){
         ${podeExcluirDados()?`<button class="btn-icon del" data-dlf="${f.id}">🗑</button>`:""}</td></tr>`;
   }).join("");
 
+  // Receita SENAI dividida por ano de vigência (base do Painel Geral)
+  const anosRec=anosDoProjeto(p), totalRec=+p.receita||0;
+  const rpa=p.receitaPorAno, informadoRec=!!(rpa&&typeof rpa==="object"&&Object.keys(rpa).length);
+  const somaAnos=anosRec.reduce((t,y)=>t+receitaDoAno(p,y),0);
+  const avisoAnos=informadoRec
+    ? (Math.abs(somaAnos-totalRec)>0.5?`<div class="help-banner" style="margin:10px 0 0"><span>⚠️</span><span>A soma por ano (${fmtBRL(somaAnos)}) difere da Receita SENAI do projeto (${fmtBRL(totalRec)}) em ${fmtBRL(Math.abs(somaAnos-totalRec))}.</span></div>`:"")
+    : `<div class="help-banner" style="margin:10px 0 0"><span>ℹ️</span><span>Divisão por ano ainda não informada: os valores abaixo são uma estimativa proporcional aos dias do projeto em cada ano. Use “Editar por ano” para informar os valores.</span></div>`;
+  const receitaAnoHtml=`<div class="card" style="margin-top:18px"><div class="card-head" style="display:flex;align-items:center;gap:10px"><h3>Receita SENAI por ano</h3><div class="spacer" style="flex:1"></div>
+      ${podeEditarDados()?`<button class="btn ghost sm" id="edit-rec-ano">Editar por ano</button>`:""}</div>
+    <div class="card-pad"><table style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Ano</th><th class="num">Receita SENAI</th><th class="num">% do total</th></tr></thead>
+      <tbody>${anosRec.map(y=>`<tr><td>${y}</td><td class="num">${fmtBRL(receitaDoAno(p,y))}</td><td class="num">${totalRec>0?fmtNum(receitaDoAno(p,y)/totalRec*100,1)+"%":"—"}</td></tr>`).join("")}</tbody>
+      <tfoot><tr style="font-weight:600"><td>Total</td><td class="num">${fmtBRL(somaAnos)}</td><td class="num">${totalRec>0?fmtNum(somaAnos/totalRec*100,1)+"%":"—"}</td></tr></tfoot></table>
+      ${avisoAnos}</div></div>`;
   c.innerHTML=`
   <div class="grid g4">
     <div class="card kpi"><div class="lbl">Receita SENAI</div><div class="val" style="font-size:20px">${fmtBRL(p.receita)}</div></div>
@@ -6847,6 +6919,7 @@ function projFinanceiro(c,p){
     <div class="card kpi"><div class="lbl">Despesa realizada</div><div class="val" style="font-size:20px;color:var(--danger)">${fmtBRL(despReal)}</div></div>
     <div class="card kpi"><div class="lbl">Despesa prevista</div><div class="val" style="font-size:20px;color:var(--warn)">${fmtBRL(despPrev)}</div></div>
   </div>
+  ${receitaAnoHtml}
   <div style="height:18px"></div>
   <div class="card">
     <div class="card-head"><h3>Despesas por rubrica</h3></div>
@@ -6865,6 +6938,7 @@ function projFinanceiro(c,p){
      <p>Registre receitas e despesas para acompanhar a margem do projeto.</p>
      <button class="btn" id="add-fin2">+ Novo lançamento</button></div></div>`}`;
 
+  if($("#edit-rec-ano")) $("#edit-rec-ano").onclick=()=>formReceitaPorAno(p);
   const open=()=>formFinanceiro(p.id);
   $("#add-fin").onclick=open;
   if($("#add-fin2")) $("#add-fin2").onclick=open;
@@ -6884,6 +6958,27 @@ function projFinanceiro(c,p){
   });
 }
 
+function formReceitaPorAno(p){
+  const anos=anosDoProjeto(p), atual=(p.receitaPorAno&&typeof p.receitaPorAno==="object")?p.receitaPorAno:{};
+  const jaInformado=Object.keys(atual).length>0, values={};
+  anos.forEach(y=>{ values["a"+y]=jaInformado?(atual[y]!=null?atual[y]:""):Math.round(receitaDoAno(p,y)*100)/100; });
+  openForm({
+    title:"Receita SENAI por ano — "+(p.nome||""),
+    values,
+    fields:anos.map((y,i)=>({key:"a"+y,label:"Receita SENAI "+y+" (R$)",type:"number",min:0,placeholder:"0,00",
+      help:i===0?"Receita SENAI total do projeto: "+fmtBRL(p.receita)+". A soma dos anos deve fechar com esse valor.":""})),
+    onSave:async(v)=>{
+      const obj={}; let soma=0;
+      anos.forEach(y=>{ const n=parseFloat(v["a"+y]); if(n>0){ obj[y]=Math.round(n*100)/100; soma+=n; } });
+      const novo=Object.keys(obj).length?obj:null;
+      await sbUpdate("projetos",p.id,{receita_por_ano:novo});
+      p.receitaPorAno=novo;
+      if(novo && Math.abs(soma-(+p.receita||0))>0.5) toast("Salvo. Atenção: a soma por ano difere da Receita SENAI do projeto.");
+      else toast("Receita por ano salva.");
+      render();
+    }
+  });
+}
 /* ---- STAKEHOLDERS ---- */
 function projStakeholders(c,p){
   p.stakeholders=p.stakeholders||[];
@@ -10435,13 +10530,15 @@ function formProjeto(p,sessaoIdDefault){
         ? {key:"dataFim",label:"Data de término prevista",type:"date",allowIndeterminate:true,
             help:"Marque \"Data indeterminada\" para rotinas sem previsão de término."}
         : {key:"dataFim",label:"Data de término prevista",type:"date"},
+      {key:"dataConclusao",label:"Data de conclusão",type:"date",
+        help:"Preencha quando o projeto for concluído."},
       {key:"receita",label:cfg.rotuloReceita||"Receita SENAI (R$)",type:"number",min:0,
         placeholder:"0,00",help:"Parte do SENAI: base do controle de despesas e da margem"},
       {key:"valorTotalProjeto",label:"Valor total do projeto (R$)",type:"number",min:0,
         placeholder:"0,00",help:"Valor total captado, somando todas as entidades participantes"},
       {key:"descricao",label:"Descrição / Escopo",type:"textarea",full:true,
         placeholder:"Objetivo e escopo resumido do projeto"}
-    ].filter(f=>!ocultos.has(f.key) && !(f.key==="valorTotalProjeto" && ocultos.has("receita")));
+    ].filter(f=>!ocultos.has(f.key) && !(f.key==="valorTotalProjeto" && ocultos.has("receita")) && !(f.key==="dataConclusao" && sessaoId==="captacao"));
     return layoutProjeto([...base, ...extras]);
   }
 
@@ -10456,13 +10553,13 @@ function formProjeto(p,sessaoIdDefault){
     const tres=comPonto&&comGer;
     const span={
       nome:12, descricao:12,
-      sessaoId: comPrazo?2:3, codigo: comPrazo?2:3, dataInicio: comPrazo?2:3, dataFim:3, prazoSubmissao:3,
+      sessaoId: comPrazo?2:3, codigo:2, dataInicio:2, dataFim:3, prazoSubmissao:3, dataConclusao:2,
       localEvento:12, dataEvento:3, dataEventoFim:3, publicoEstimado:6,
       cliente: tres?4:6, gerente: tres?4:6, pontoFocal: tres?4:6,
       orgaoEdital: tem("statusCaptacao")?6:12, statusCaptacao:6,
       valorEdital:4, receita: comEdital?4:6, valorTotalProjeto: comEdital?4:6
     };
-    const ordem=["nome","descricao","sessaoId","codigo","dataInicio","dataFim","prazoSubmissao",
+    const ordem=["nome","descricao","sessaoId","codigo","dataInicio","dataFim","dataConclusao","prazoSubmissao",
       "cliente","gerente","pontoFocal","orgaoEdital","statusCaptacao","valorEdital","receita","valorTotalProjeto",
       "localEvento","dataEvento","dataEventoFim","publicoEstimado"];
     const pos=k=>{ const i=ordem.indexOf(k); return i<0?999:i; };
@@ -10497,6 +10594,11 @@ function formProjeto(p,sessaoIdDefault){
             v[f.key]=(v[f.key]===""||v[f.key]==null)?null:Number(v[f.key]);
           }
         });
+        // Captação aprovada (09) ou contratada (10): o projeto migra sozinho para a sessão de projetos.
+        let migrouPara=null;
+        { const cv=(cfgSessao(v.sessaoId)||{}).conversao;
+          if(cv && v.sessaoId!==cv.destino && [].concat(cv.statusGatilho).includes(v[cv.statusField])){
+            v.sessaoId=cv.destino; migrouPara=cv.destino; } }
         if(edit){
           // envia só os campos deste formulário — o objeto 'p' em memória também
           // carrega raci/stakeholders/riscos/reunioes, que não são colunas da
@@ -10517,7 +10619,7 @@ function formProjeto(p,sessaoIdDefault){
           // impressão de que a correção "sumiu".
           await sbUpdate("projetos", p.id, toSnake(payload));
           Object.assign(p,v);
-          toast("Projeto atualizado.");
+          toast(migrouPara?"Projeto atualizado e migrado para "+nomeSessao(migrouPara)+".":"Projeto atualizado.");
         } else {
           const novo=Object.assign({id:uid(),stakeholders:[],riscos:[],raci:{}},v);
           const {stakeholders,riscos,raci,...rest}=novo;
@@ -11452,6 +11554,7 @@ async function iniciarApp(session){
     $("#app").style.display="flex";
     console.log("[PMO] carregando DB...");
     await DB.load();
+    await migrarAprovadosCaptacao();
     console.log("[PMO] renderizando...");
     render();
     DB.subscribeRealtime();
