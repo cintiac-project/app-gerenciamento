@@ -128,8 +128,10 @@
   .g3{grid-template-columns:repeat(3,1fr)}
   .g4{grid-template-columns:repeat(4,1fr)}
   .g5{grid-template-columns:repeat(5,1fr)}
-  @media(max-width:1080px){.g3,.g4,.g5{grid-template-columns:repeat(2,1fr)}}
-  @media(max-width:720px){.g2,.g3,.g4,.g5{grid-template-columns:1fr}}
+  .g6{grid-template-columns:repeat(6,1fr)}
+  @media(max-width:1280px){.g6{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:1080px){.g3,.g4,.g5,.g6{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:720px){.g2,.g3,.g4,.g5,.g6{grid-template-columns:1fr}}
 
   /* KPI */
   .kpi{padding:18px 16px}
@@ -151,7 +153,8 @@
   tbody tr:last-child td{border-bottom:none}
   tbody tr.clickable{cursor:pointer;transition:.1s}
   tbody tr.clickable:hover{background:var(--accent-soft)}
-  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--fh)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--fh);white-space:nowrap}
+  td.nowrap,th.nowrap{white-space:nowrap}
   td.actions{text-align:right;white-space:nowrap}
   .table-wrap{overflow-x:auto}
 
@@ -2761,7 +2764,9 @@ function abrirDetalheOcupacao(colabId,semanaIni,tipo){
   const celAtiv=x=>(x.atividadeId&&x.projetoId!==PROJETO_OUTROS)
     ?`<a href="#" data-ir-ativ-m="${esc(x.atividadeId)}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeA(x))}</a>`:esc(nomeA(x));
   const td='style="padding:5px 8px;vertical-align:top"', tdn='style="padding:5px 8px;text-align:right;white-space:nowrap"';
-  const lin=(x,obs)=>`<tr style="border-top:1px solid var(--line-soft)"><td ${td}>${esc(nomeP(x.projetoId))}</td><td ${td}>${celAtiv(x)}</td><td ${tdn}>${fmtNum(x.horas,1)}</td><td ${td}>${obs||""}</td></tr>`;
+  const dI=x=>{ const a=getAtividade(x.atividadeId); return a&&a.dataInicioPrev?fmtDate(a.dataInicioPrev):"—"; };
+  const dF=x=>{ const a=getAtividade(x.atividadeId); return a&&a.dataFimPrev?fmtDate(a.dataFimPrev):"—"; };
+  const lin=(x,obs)=>`<tr style="border-top:1px solid var(--line-soft)"><td ${td}>${esc(nomeP(x.projetoId))}</td><td ${td}>${celAtiv(x)}</td><td ${tdn}>${fmtNum(x.horas,1)}</td><td ${tdn}>${dI(x)}</td><td ${tdn}>${dF(x)}</td><td ${td}>${obs||""}</td></tr>`;
   let corpo, total, titulo;
   if(ehExec){
     titulo="Executado na semana";
@@ -2776,17 +2781,17 @@ function abrirDetalheOcupacao(colabId,semanaIni,tipo){
     const obs=x=>[x.atrasada?'<span style="color:var(--danger)">atrasada</span>':"",
       (x.diasTot>0&&x.diasNa<x.diasTot)?`${x.diasNa} de ${x.diasTot} dias úteis de ${fmtNum(x.restante,1)} h restantes`:""].filter(Boolean).join(" · ");
     corpo=na.map(x=>lin(x,obs(x))).join("")
-      +(fora.length?`<tr><td colspan="4" style="padding:10px 8px 4px;font-weight:600">Atrasadas fora da sprint (não somadas na carga)</td></tr>`+fora.map(x=>lin(x,obs(x))).join(""):"");
+      +(fora.length?`<tr><td colspan="6" style="padding:10px 8px 4px;font-weight:600">Atrasadas fora da sprint (não somadas na carga)</td></tr>`+fora.map(x=>lin(x,obs(x))).join(""):"");
   }
   $("#modal-root").innerHTML=`
-  <div class="overlay"><div class="modal wide" style="max-width:900px">
+  <div class="overlay"><div class="modal wide" style="max-width:1000px">
     <div class="modal-head"><h3>${titulo} — ${esc(p.nome)}</h3></div>
     <div class="modal-body">
       <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Semana ${fmtDate(semanaIni)} a ${fmtDate(fim)} · total <b>${fmtNum(total,1)} h</b></div>
       <div style="max-height:60vh;overflow:auto">
         <table style="width:100%;font-size:12.5px;border-collapse:collapse">
-          <thead><tr style="text-align:left;color:var(--ink-faint)"><th style="padding:5px 8px">Projeto</th><th style="padding:5px 8px">Atividade</th><th style="padding:5px 8px;text-align:right">Horas</th><th style="padding:5px 8px">Observação</th></tr></thead>
-          <tbody>${corpo||`<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--ink-faint)">Nada ${ehExec?"executado":"planejado"} nesta semana.</td></tr>`}</tbody>
+          <thead><tr style="text-align:left;color:var(--ink-faint)"><th style="padding:5px 8px">Projeto</th><th style="padding:5px 8px">Atividade</th><th style="padding:5px 8px;text-align:right">Horas</th><th style="padding:5px 8px;text-align:right">Início</th><th style="padding:5px 8px;text-align:right">Término</th><th style="padding:5px 8px">Observação</th></tr></thead>
+          <tbody>${corpo||`<tr><td colspan="6" style="padding:16px;text-align:center;color:var(--ink-faint)">Nada ${ehExec?"executado":"planejado"} nesta semana.</td></tr>`}</tbody>
         </table>
       </div>
     </div>
@@ -2823,7 +2828,11 @@ function ocupacaoSemanalHtml(semanaIni){
     const ajustada=Math.abs(p.capacidade-CAPACIDADE_SEMANAL_PADRAO)>0.001;
     const ocA=t=>`data-ocup="${t}" data-ocup-colab="${esc(p.id)}" data-ocup-semana="${semanaIni}" role="button" tabindex="0"`;
     // saldo detalhado por atividade (para conferir de onde vem cada hora)
-    const linhaAtiv=x=>"• "+nomeAtividade(x.atividadeId)+" ("+((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))+"): "+fmtNum(x.horas,1)+" h"+(x.atrasada?" — atrasada":"");
+    const datasAtiv=x=>{ const a=getAtividade(x.atividadeId); if(!a||(!a.dataInicioPrev&&!a.dataFimPrev)) return "";
+      return "Início "+(a.dataInicioPrev?fmtDate(a.dataInicioPrev):"—")+" · Término "+(a.dataFimPrev?fmtDate(a.dataFimPrev):"—"); };
+    const dtTxt=x=>{ const d=datasAtiv(x); return d?" ["+d+"]":""; };
+    const dtHtml=x=>{ const d=datasAtiv(x); return d?` <span style="color:var(--ink-faint)">· ${d}</span>`:""; };
+    const linhaAtiv=x=>"• "+nomeAtividade(x.atividadeId)+" ("+((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))+"): "+fmtNum(x.horas,1)+" h"+dtTxt(x)+(x.atrasada?" — atrasada":"");
     // horas em projetos sem acesso viram uma linha só, sem nomes
     const ehOutro=x=>x.projetoId===PROJETO_OUTROS;
     const linhaOutros=lst=>{ const h=lst.filter(ehOutro).reduce((t,x)=>t+x.horas,0); return h>0.04?["• Outros projetos (sem acesso): "+fmtNum(h,1)+" h"]:[]; };
@@ -2833,7 +2842,7 @@ function ocupacaoSemanalHtml(semanaIni){
       +(fora.length?"\n\nATRASADAS FORA DA SPRINT (não somadas na carga):\n"+[...fora.filter(x=>!ehOutro(x)).map(linhaAtiv),...linhaOutros(fora)].join("\n"):"");
     // versão clicável (cada atividade abre no cronograma do projeto) + de onde vem a fatia da semana
     const nota=x=>(x.diasTot>0&&x.diasNa<x.diasTot)?` <span style="color:var(--ink-faint)">— ${x.diasNa} de ${x.diasTot} dias úteis de ${fmtNum(x.restante,1)} h restantes</span>`:"";
-    const linhaAtivHtml=x=>`<div>• <a href="#" data-ir-ativ="${esc(x.atividadeId)}" title="Abrir esta atividade no cronograma do projeto" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeAtividade(x.atividadeId))}</a> (${esc((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))}): ${fmtNum(x.horas,1)} h${x.atrasada?" — atrasada":""}${nota(x)}</div>`;
+    const linhaAtivHtml=x=>`<div>• <a href="#" data-ir-ativ="${esc(x.atividadeId)}" title="Abrir esta atividade no cronograma do projeto" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeAtividade(x.atividadeId))}</a> (${esc((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))}): ${fmtNum(x.horas,1)} h${dtHtml(x)}${x.atrasada?" — atrasada":""}${nota(x)}</div>`;
     const linhasOutrosHtml=lst=>linhaOutros(lst).map(t=>`<div>${esc(t)}</div>`).join("");
     const tipHtml=([...naCarga.filter(x=>!ehOutro(x)).map(linhaAtivHtml),linhasOutrosHtml(naCarga)].join("")||"Sem horas previstas")
       +(fora.length?`<div style="margin-top:6px;font-weight:600">ATRASADAS FORA DA SPRINT (não somadas na carga):</div>`+[...fora.filter(x=>!ehOutro(x)).map(linhaAtivHtml),linhasOutrosHtml(fora)].join(""):"");
@@ -3468,7 +3477,6 @@ const SESSAO_CONFIG={
       // (pode ser diferente do valor pleiteado neste projeto). Por isso é opcional.
       {key:"valorEdital",label:"Valor do Edital (R$)",type:"number",min:0,placeholder:"0,00",
         help:"Opcional. Valor total do edital/programa de fomento, quando for diferente do valor pleiteado neste projeto."},
-      {key:"valorSenai",label:"Valor SENAI (R$)",type:"number",min:0,placeholder:"0,00"},
       {key:"prazoSubmissao",label:"Prazo de submissão",type:"date"},
       {key:"statusCaptacao",label:"Status da captação",type:"select",
         options:STATUS_CAPTACAO.map(s=>({value:s,label:s}))}
@@ -3590,9 +3598,10 @@ function campoOcultoResumo(p,key){
 // exibe no quadro "Informações" os campos extras cadastrados na sessão do
 // projeto (ex.: Eixo/Objetivo estratégico em Projetos Estruturantes),
 // formatando o valor de acordo com o tipo do campo
-function camposExtrasResumoHtml(cfg,p){
+function camposExtrasResumoHtml(cfg,p,semEixo){
   return (cfg.camposExtras||[]).map(f=>{
     if(f.showIf && !f.showIf(p)) return "";
+    if(semEixo && f.key==="eixoEstrategico") return "";   // exibido logo abaixo da Descrição
     if(f.key==="dataEventoFim") return "";   // exibido junto com o início, como período
     if(f.key==="dataEvento"){
       const ini=p.dataEvento, fim=p.dataEventoFim;
@@ -4643,14 +4652,31 @@ function viewPainel(v){
   // valores em R$: só para quem não é Colaborador; margem e despesas, só com Financeiro
   const kpiValores=!ehPerfilColaborador(), kpiMargem=verFinanceiro;
   const nKpis=2+(kpiValores?2:0)+(kpiMargem?1:0);
-  const kpis=`
+  // FUNIL: quantidade de projetos e Receita SENAI por etapa (etapas excludentes; Total = soma).
+  // Captação: 01–04 = Em Estruturação · 07 = Submetidos · 09–10 = Aprovados (aguardando conversão).
+  // Gestão de Projetos: ativos = Em Execução · concluídos = Executados.
+  const pf=p=>(p.statusCaptacao||"").slice(0,2), emCapt=ps.filter(p=>p.sessaoId==="captacao"), emGest=ps.filter(p=>p.sessaoId==="gestao_projetos");
+  const FUNIL=[
+    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:emCapt.filter(p=>["01","02","03","04"].includes(pf(p)))},
+    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:emCapt.filter(p=>pf(p)==="07")},
+    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:emCapt.filter(p=>["09","10"].includes(pf(p)))},
+    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:emGest.filter(p=>["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)))},
+    {k:"conc",nome:"Executados",cor:"var(--gold)",lista:emGest.filter(p=>statusCalculado(p)==="Concluído")}
+  ];
+  FUNIL.push({k:"total",nome:"Total",cor:"var(--ink-soft)",lista:FUNIL.flatMap(f=>f.lista)});
+  const funilHtml=kpiValores?`<div class="grid g6" style="margin-bottom:14px">${FUNIL.map(f=>{
+    const tot=f.lista.reduce((t,p)=>t+(+p.receita||0),0);
+    return `<div class="card kpi" data-funil="${f.k}" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:${f.cor}"></span>${f.nome}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--accent);margin:2px 0">${f.lista.length} ${f.lista.length===1?"projeto":"projetos"}</div>
+      <div class="val" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</div><div class="sub">Receita SENAI · clique para detalhar</div></div>`;}).join("")}</div>`:"";
+  const kpis=funilHtml+`
   <div class="grid ${nKpis===5?"g5":nKpis===4?"g4":"g2"}">
     <div class="card kpi"><div class="lbl"><span class="dot" style="background:var(--accent)"></span>Projetos ativos</div>
       <div class="val">${ativos.length}</div><div class="sub">${ps.length} no portfólio</div></div>
     ${kpiValores?`<div class="card kpi" id="kpi-captacao" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:var(--warn)"></span>Captação (previsto)</div>
-      <div class="val" title="${fmtBRL(captacaoPrevista)}">${fmtBRLResumo(captacaoPrevista)}</div><div class="sub">Valor pleiteado em propostas/editais · clique para detalhar</div></div>
+      <div class="val" title="${fmtBRL(captacaoPrevista)}">${fmtBRLResumo(captacaoPrevista)}</div><div class="sub">${projetosCaptacao.length} projeto(s) · valor pleiteado em propostas/editais · clique para detalhar</div></div>
     <div class="card kpi" id="kpi-receita" style="cursor:pointer" title="Ver detalhamento por projeto"><div class="lbl"><span class="dot" style="background:var(--info)"></span>Receita já captada</div>
-      <div class="val" title="${fmtBRL(receitaCaptada)}">${fmtBRLResumo(receitaCaptada)}</div><div class="sub">Valor contratado do portfólio · clique para detalhar</div></div>`:""}
+      <div class="val" title="${fmtBRL(receitaCaptada)}">${fmtBRLResumo(receitaCaptada)}</div><div class="sub">${projetosNaoCaptacao.length} projeto(s) · valor contratado do portfólio · clique para detalhar</div></div>`:""}
     ${kpiMargem?`<div class="card kpi"><div class="lbl"><span class="dot" style="background:var(--gold)"></span>Margem média</div>
       <div class="val">${margemMedia==null?"—":fmtNum(margemMedia,1)+"%"}</div>
       <div class="sub">Despesas: ${fmtBRL(despesaTotal)}</div></div>`:""}
@@ -5032,6 +5058,10 @@ function viewPainel(v){
   });
   v.querySelectorAll("[data-alerta-ok-reuniao]").forEach(b=>{
     b.onclick=()=>marcarReuniaoOkRapido(b.dataset.alertaOkReuniao, b.dataset.proj);
+  });
+  v.querySelectorAll("[data-funil]").forEach(el=>{
+    el.onclick=()=>{ const f=FUNIL.find(x=>x.k===el.dataset.funil);
+      abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto","Projetos desta etapa do funil, do maior para o menor valor de Receita SENAI. Clique num projeto para abri-lo."); };
   });
   if($("#kpi-captacao")) $("#kpi-captacao").onclick=()=>abrirDetalheReceitaPortfolio(projetosCaptacao,
     "◈ Captação (previsto) — por projeto",
@@ -5651,19 +5681,24 @@ function ordenarProjetos(lista, criterio){
   return arr;
 }
 // CAPTAÇÃO: ordenação ao clicar no título de qualquer coluna (clique de novo inverte)
-const CAPT_NUMERICAS=new Set(["receita","andamento"]);
+const CAPT_NUMERICAS=new Set(["receita","andamento","despesas","margem"]);
+// ordenação escolhida por sessão (cada sessão lembra a sua)
+function sortPortfolio(){ const sid=ST.sessaoAtiva; return (ST.portSort&&ST.portSort[sid])||(sid==="captacao"?{col:"nome",dir:"asc"}:{col:"status",dir:"asc"}); }
 const CAPT_CHAVES={
   nome:p=>p.nome||"",
   cliente:p=>p.cliente||"",
   pontoFocal:p=>p.pontoFocal||"",
   statusCaptacao:p=>{ const i=STATUS_CAPTACAO.indexOf(p.statusCaptacao); return i<0?"":i; },
+  status:p=>ORDEM_STATUS_PORTFOLIO[statusCalculado(p)]??"",
+  despesas:p=>despesasProjeto(p.id),
+  margem:p=>{ const m=margemProjeto(p); return m==null?"":m; },
   periodo:p=>p.dataInicio||"",
   receita:p=>+p.receita||0,
   andamento:p=>progressoProjeto(p.id),
   statusProjeto:p=>ORDEM_STATUS_PORTFOLIO[statusCalculado(p)]??""
 };
 function ordenarCaptacao(lista){
-  const {col,dir}=ST.captSort||{col:"nome",dir:"asc"};
+  const {col,dir}=sortPortfolio();
   const chave=CAPT_CHAVES[col]||CAPT_CHAVES.nome;
   const mult=dir==="desc"?-1:1;
   const porNome=(a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR",{sensitivity:"base"});
@@ -5701,20 +5736,18 @@ function viewPortfolio(v){
   const ehCapt=(sessaoId==="captacao");
   const kOrd=ehCapt?"portfolioOrdenarCaptacao":"portfolioOrdenar";
   ST[kOrd]=ST[kOrd]||(ehCapt?"nome":"status");
-  if(ehCapt && !ST.captSort) ST.captSort={col:"nome",dir:"asc"};
   const q=(ST.search.portfolio||"").toLowerCase();
   const buscados=ps.filter(p=>!q||p.nome.toLowerCase().includes(q)||(p.codigo||"").toLowerCase().includes(q)||(p.cliente||"").toLowerCase().includes(q)||(p.pontoFocal||"").toLowerCase().includes(q));
   // projetos "Concluído" ficam escondidos por padrão; o botão-filtro no
   // toolbar liga/desliga a exibição deles.
   const concluidosOcultos=buscados.filter(p=>statusCalculado(p)==="Concluído").length;
   const visiveis=ST.portfolioMostrarConcluidos?buscados:buscados.filter(p=>statusCalculado(p)!=="Concluído");
-  const filtered=ehCapt?ordenarCaptacao(visiveis):ordenarProjetos(visiveis, ST[kOrd]);
+  const filtered=ordenarCaptacao(visiveis);
 
   const verFin=temArea("financeiro") && !ehCapt; // Captação não mostra Despesas/Margem
   // cabeçalho de coluna: na Captação vira botão de ordenação (▲ crescente · ▼ decrescente)
   const thS=(key,label,extra="",cls="")=>{
-    if(!ehCapt) return `<th${cls?` class="${cls}"`:""}${extra}>${label}</th>`;
-    const at=(ST.captSort&&ST.captSort.col===key)?ST.captSort.dir:null;
+    const at=(sortPortfolio().col===key)?sortPortfolio().dir:null;
     return `<th class="th-sort ${cls}" data-sort="${key}" tabindex="0" role="button" title="Clique para ordenar"
       aria-sort="${at==="asc"?"ascending":at==="desc"?"descending":"none"}"${extra}>${label}<span class="sort-ind">${at==="asc"?"▲":at==="desc"?"▼":"↕"}</span></th>`;
   };
@@ -5729,13 +5762,13 @@ function viewPortfolio(v){
       ${ehCapt?`<td style="font-size:12.5px">${esc(p.cliente||"—")}</td>
       <td style="font-size:12.5px">${esc(p.pontoFocal||"—")}</td>
       <td>${statusCaptacaoBadge(p.statusCaptacao)}</td>`:`<td>${statusBadge(statusCalculado(p))}</td>`}
-      <td style="font-size:12px;color:var(--ink-soft)">${fmtDate(p.dataInicio)}<br>↓ ${fmtDate(p.dataFim)}</td>
+      <td class="nowrap" style="font-size:12px;color:var(--ink-soft)">${fmtDate(p.dataInicio)} → ${fmtDate(p.dataFim)}</td>
       <td class="num">${fmtBRL(p.receita)}</td>
       ${verFin?`<td class="num">${fmtBRL(desp)}</td>
       <td class="num"><b style="color:${margem==null?"var(--ink-faint)":margem<0?"var(--danger)":"var(--ok)"}">${margem==null?"—":fmtNum(margem,1)+"%"}</b></td>`:""}
       <td><div style="display:flex;align-items:center;gap:8px">
         <div class="pbar ${pcls}" style="${ehCapt?"flex:0 0 60px":"flex:1"}"><div style="width:${prog}%"></div></div>
-        <span style="font-size:11.5px;font-weight:600;width:34px">${prog}%</span></div></td>
+        <span style="font-size:11.5px;font-weight:600;min-width:34px;text-align:right;white-space:nowrap">${prog}%</span></div></td>
       ${ehCapt?`<td>${statusBadge(statusCalculado(p))}</td>`:""}
       <td class="actions">
         ${podeEditarDados()?`<button class="btn-icon" data-edit="${p.id}" title="Editar">✎</button>`:""}
@@ -5747,12 +5780,7 @@ function viewPortfolio(v){
   v.innerHTML=`
   <div class="toolbar">
     <input class="search" id="q" placeholder="Buscar por nome, código, cliente ou ponto focal…" value="${esc(ST.search.portfolio||"")}">
-    ${ehCapt?`<div class="field-inline" style="color:var(--ink-faint)">Clique no título de uma coluna para ordenar</div>`:`<div class="field-inline">Ordenar por
-      <select class="select" id="ord-portfolio">
-        <option value="status" ${ST[kOrd]==="status"?"selected":""}>Status</option>
-        <option value="nome" ${ST[kOrd]==="nome"?"selected":""}>Nome (A-Z)</option>
-        <option value="data" ${ST[kOrd]==="data"?"selected":""}>Data de início (mais recente)</option>
-      </select></div>`}
+    <div class="field-inline" style="color:var(--ink-faint)">Clique no título de uma coluna para ordenar</div>
     <button class="btn${ST.portfolioMostrarConcluidos?" active":""}" id="btn-concluidos">
       ${ST.portfolioMostrarConcluidos?"✓ ":""}Mostrar concluídos${concluidosOcultos>0&&!ST.portfolioMostrarConcluidos?" ("+concluidosOcultos+")":""}
     </button>
@@ -5761,8 +5789,8 @@ function viewPortfolio(v){
   </div>
   <div class="card table-wrap">
     <table><thead><tr>
-      ${thS("nome","Projeto",ehCapt?' style="width:26%"':"")}${ehCapt?thS("cliente","Cliente",' style="width:12%"')+thS("pontoFocal","Ponto Focal",' style="width:11%"'):""}${thS("statusCaptacao",ehCapt?"Status de captação":"Status",ehCapt?' style="width:14%"':"")}${thS("periodo","Período")}
-      ${thS("receita","Receita SENAI","","num")}${verFin?`<th class="num">Despesas</th><th class="num">Margem</th>`:""}
+      ${thS("nome","Projeto",ehCapt?' style="width:26%"':"")}${ehCapt?thS("cliente","Cliente",' style="width:12%"')+thS("pontoFocal","Ponto Focal",' style="width:11%"'):""}${thS(ehCapt?"statusCaptacao":"status",ehCapt?"Status de captação":"Status",ehCapt?' style="width:14%"':"")}${thS("periodo","Período","","nowrap")}
+      ${thS("receita","Receita SENAI","","num")}${verFin?thS("despesas","Despesas","","num")+thS("margem","Margem","","num"):""}
       ${thS("andamento","Andamento",` style="min-width:${ehCapt?96:140}px"`)}${ehCapt?thS("statusProjeto","Status do projeto",' style="width:9%"'):""}<th></th>
     </tr></thead><tbody>${rows||`<tr><td colspan="${(verFin?8:6)+(ehCapt?3:0)}" style="text-align:center;color:var(--ink-faint);padding:30px">Nenhum projeto encontrado.</td></tr>`}</tbody></table>
   </div>`;
@@ -5771,8 +5799,9 @@ function viewPortfolio(v){
   if($("#ord-portfolio")) $("#ord-portfolio").onchange=e=>{ ST[kOrd]=e.target.value; viewPortfolio(v); };
   v.querySelectorAll("th[data-sort]").forEach(th=>{
     const acionar=()=>{
-      const col=th.dataset.sort, atual=ST.captSort||{col:"nome",dir:"asc"};
-      ST.captSort=(atual.col===col)
+      const col=th.dataset.sort, atual=sortPortfolio();
+      ST.portSort=ST.portSort||{};
+      ST.portSort[ST.sessaoAtiva]=(atual.col===col)
         ? {col,dir:atual.dir==="asc"?"desc":"asc"}
         : {col,dir:CAPT_NUMERICAS.has(col)?"desc":"asc"};   // valores: maior primeiro; textos/datas: A-Z
       viewPortfolio(v);
@@ -5975,8 +6004,9 @@ function projResumo(c,p){
       ${campoOcultoResumo(p,"gerente")?"":`<div class="mini-stat"><span>Gerente responsável</span><span class="v">${esc(p.gerente||"—")}</span></div>`}
       <div class="mini-stat"><span>Horas executadas</span><span class="v">${fmtH(horas)}</span></div>
       <div class="mini-stat"><span>Riscos de alta severidade</span><span class="v" style="color:${riscosAltos?"var(--danger)":"inherit"}">${riscosAltos}</span></div>
-      ${camposExtrasResumoHtml(cfgAtual,p)}
+      ${camposExtrasResumoHtml(cfgAtual,p,true)}
       ${p.descricao?`<div style="margin-top:12px;font-size:12.5px;color:var(--ink-soft);line-height:1.6">${esc(p.descricao)}</div>`:""}
+      ${p.eixoEstrategico?`<div style="margin-top:10px"><div style="font-size:11.5px;font-weight:600;color:var(--ink-faint)">Eixo / Objetivo estratégico</div><div style="font-size:12.5px;color:var(--ink-soft);line-height:1.6">${esc(p.eixoEstrategico)}</div></div>`:""}
     </div>
   </div>
   <div style="height:18px"></div>
@@ -10422,18 +10452,18 @@ function formProjeto(p,sessaoIdDefault){
   function layoutProjeto(campos){
     const tem=k=>campos.some(f=>f.key===k);
     const comPrazo=tem("prazoSubmissao"), comOrgao=tem("orgaoEdital"), comPonto=tem("pontoFocal"),
-          comGer=tem("gerente"), comSenai=tem("valorSenai");
+          comGer=tem("gerente"), comEdital=tem("valorEdital");
     const tres=comPonto&&comGer;
     const span={
       nome:12, descricao:12,
       sessaoId: comPrazo?2:3, codigo: comPrazo?2:3, dataInicio: comPrazo?2:3, dataFim:3, prazoSubmissao:3,
       localEvento:12, dataEvento:3, dataEventoFim:3, publicoEstimado:6,
       cliente: tres?4:6, gerente: tres?4:6, pontoFocal: tres?4:6,
-      orgaoEdital:6, statusCaptacao:6,
-      valorEdital:4, valorSenai:4, receita: comSenai?4:6, valorTotalProjeto: comSenai?4:6
+      orgaoEdital: tem("statusCaptacao")?6:12, statusCaptacao:6,
+      valorEdital:4, receita: comEdital?4:6, valorTotalProjeto: comEdital?4:6
     };
     const ordem=["nome","descricao","sessaoId","codigo","dataInicio","dataFim","prazoSubmissao",
-      "cliente","gerente","pontoFocal","orgaoEdital","statusCaptacao","valorEdital","valorSenai","receita","valorTotalProjeto",
+      "cliente","gerente","pontoFocal","orgaoEdital","statusCaptacao","valorEdital","receita","valorTotalProjeto",
       "localEvento","dataEvento","dataEventoFim","publicoEstimado"];
     const pos=k=>{ const i=ordem.indexOf(k); return i<0?999:i; };
     return campos.map((f,i)=>({f,i}))
