@@ -142,6 +142,11 @@
   .pn-unit{font-size:13px;font-weight:600;color:var(--ink-soft);letter-spacing:0;margin-left:6px}
   .pn-money{font-size:14px;font-weight:700;color:var(--accent);white-space:nowrap}
   .pn-grid-auto{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .tbl-pessoas{table-layout:fixed;width:100%}
+  .tbl-pessoas th,.tbl-pessoas td{vertical-align:top;overflow-wrap:anywhere}
+  .tbl-pessoas td.email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+  .oh-row td{border-top:1px solid var(--line-soft)}
+  .oh-row:hover td{background:#f7f9fd}
   .pn-sub{font-size:11.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media(max-width:1280px){.g6{grid-template-columns:repeat(3,1fr)}}
   @media(max-width:1080px){.g3,.g4,.g5,.g6{grid-template-columns:repeat(2,1fr)}}
@@ -2275,11 +2280,39 @@ function nomeAtividade(id){ const a=getAtividade(id); return a?a.nome:"—"; }
 
 const STATUS_PROJ=["Planejado","Em andamento","Em risco","Concluído","Cancelado"];
 const STATUS_ATIV=["Não iniciada","Em andamento","Concluída","Atrasada","Cancelada"];
+/* LEGENDA DOS STATUS DE CAPTAÇÃO (definições oficiais, na numeração usada no app) */
+const LEGENDA_STATUS_CAPTACAO=[
+  {cod:"00",nome:"Sem status",desc:"Projeto ainda sem status de captação definido."},
+  {cod:"01",nome:"Captação de Cliente",desc:"Momento compreendido entre o mapeamento do cliente até a primeira reunião para estabelecimento do direcionamento das ações de expectativa de projeto."},
+  {cod:"02",nome:"Avaliação de Oportunidade de Editais",desc:"Momento de mapeamento de fontes de fomento, com base na avaliação das características do projeto apresentado ou discutido com o cliente."},
+  {cod:"03",nome:"Projeto em Estruturação com Time Interno",desc:"Momento do time SENAI elaborar o projeto ou documentos de acordo com as especificidades solicitadas para captação do fomento."},
+  {cod:"04",nome:"Projeto em Análise pelo Cliente",desc:"Momento de discussão da proposta/projeto com o cliente"},
+  {cod:"05",nome:"Projeto Declinado pelo Cliente",desc:"Projeto não submetido por desistência do cliente"},
+  {cod:"06",nome:"Projeto não Submetido",desc:"Projeto que não foi submetido em alguma plataforma por algum motivo (perda de prazo, falta de aderência do STI)"},
+  {cod:"07",nome:"Projeto Submetido e em Acompanhamento",desc:"Momento de acompanhamento do projeto na Plataforma do fomento."},
+  {cod:"08",nome:"Projeto Não Aprovado",desc:"Projeto não aprovado, de acordo com resultado divulgado pela fonte de fomento."},
+  {cod:"09",nome:"Projeto Aprovado",desc:"Projeto aprovado, de acordo com resultado divulgado pela fonte de fomento."},
+  {cod:"10",nome:"Projeto Contratado",desc:"Projeto com contrato assinado."}
+];
+function descStatusCaptacao(st){ const c=String(st||"").slice(0,2); const l=LEGENDA_STATUS_CAPTACAO.find(x=>x.cod===c); return l?l.desc:""; }
+function abrirLegendaStatusCaptacao(){
+  $("#modal-root").innerHTML=`
+  <div class="overlay"><div class="modal wide" style="max-width:860px">
+    <div class="modal-head"><h3>Legenda dos status de captação</h3></div>
+    <div class="modal-body" style="max-height:68vh;overflow:auto;font-size:13px;line-height:1.55">
+      ${LEGENDA_STATUS_CAPTACAO.map(l=>`<p style="margin:0 0 9px"><b>${l.cod} - ${esc(l.nome)}:</b> ${esc(l.desc)}</p>`).join("")}
+      <p style="margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line-soft)"><b>Taxa de conversão:</b> Considerados os valores totais dos projetos: {(aprovados + contratados) / (declinados + não submetido + aprovados + contratados)}</p>
+    </div>
+    <div class="modal-foot"><button class="btn" id="leg-fechar">Fechar</button></div>
+  </div></div>`;
+  $("#leg-fechar").onclick=closeModal;
+}
 /* status de captação: texto completo com quebra de linha (cabe em coluna estreita) */
 function statusCaptacaoBadge(st){
-  if(!st) return '<span style="color:var(--ink-faint)">—</span>';
-  const cls=STATUS_CAPTACAO_GATILHO.includes(st)?"b-ok":STATUS_CAPTACAO_FORA_PREVISTO.includes(st)?"b-mute":"b-info";
-  return `<span class="badge ${cls} badge-wrap" title="${esc(st)}">${esc(st)}</span>`;
+  if(!st) st=STATUS_CAPTACAO[0];
+  const cls=STATUS_CAPTACAO_GATILHO.includes(st)?"b-ok":(STATUS_CAPTACAO_FORA_PREVISTO.includes(st)||st===STATUS_CAPTACAO[0])?"b-mute":"b-info";
+  const d=descStatusCaptacao(st);
+  return `<span class="badge ${cls} badge-wrap" title="${esc(st+(d?" — "+d:""))}">${esc(st)}</span>`;
 }
 function statusBadge(s){
   const map={
@@ -2802,6 +2835,38 @@ function ocupacaoSemanalPessoasBase(semanaIni){
   return Object.values(pessoas).filter(p=>p.planejado>0.0001||p.executado>0.0001||p.foraSprint>0.0001).map(p=>({executado:0,execPorProjeto:{},execPorAtividade:[],...p,nome:nomeColab(p.id),capacidade:capacidadeSemanalPessoa(p.id,semanaIni)}))
     .sort((a,b)=>((b.planejado+b.executado)-b.capacidade*OCUP_LIMITE)-((a.planejado+a.executado)-a.capacidade*OCUP_LIMITE)||a.nome.localeCompare(b.nome,"pt-BR"));
 }
+/* Quadro "Alertas de prazos" do Painel: lista as atividades/lançamentos e leva até cada um. */
+function abrirDetalheAlertasPrazo(lista){
+  const venc=lista.filter(a=>a.sev==="danger").sort((a,b)=>a.dias-b.dias);
+  const prox=lista.filter(a=>a.sev!=="danger").sort((a,b)=>a.dias-b.dias);
+  const situ=a=>a.dias<0?`<span style="color:var(--danger);font-weight:600">venceu há ${Math.abs(a.dias)} dia(s)</span>`:(a.dias===0?"vence hoje":`vence em ${a.dias} dia(s)`);
+  const td='style="padding:6px 8px;vertical-align:top"';
+  const nomeItem=a=>{
+    const txt=esc(String(a.titulo).replace(/^[^:]+: /,""));
+    return a.tipo==="fisico"
+      ?`<a href="#" data-al-ativ="${a.atividadeId}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${txt}</a>`
+      :`<a href="#" data-al-fin="${a.projetoId}" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${txt}</a> <span style="color:var(--ink-faint)">(${esc(a.rotulo)})</span>`;
+  };
+  const linhas=arr=>arr.map(a=>`<tr style="border-top:1px solid var(--line-soft)"><td style="padding:6px 8px;vertical-align:top;white-space:nowrap">${situ(a)}</td>
+      <td ${td}>${esc(a.desc||"")}</td><td ${td}>${nomeItem(a)}</td><td ${td}>${esc(a.responsavel||"—")}</td></tr>`).join("");
+  const grupo=(t,arr)=>arr.length?`<tr><td colspan="4" style="padding:12px 8px 4px;font-weight:700">${t} (${arr.length})</td></tr>`+linhas(arr):"";
+  $("#modal-root").innerHTML=`
+  <div class="overlay"><div class="modal wide" style="max-width:1000px">
+    <div class="modal-head"><h3>Alertas de prazos</h3></div>
+    <div class="modal-body">
+      <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Clique no nome para abrir a atividade no cronograma do projeto.</div>
+      <div style="max-height:60vh;overflow:auto"><table style="width:100%;font-size:12.5px;border-collapse:collapse">
+        <thead><tr style="text-align:left;color:var(--ink-faint);position:sticky;top:0;background:#eef3fb"><th style="padding:6px 8px">Situação</th><th style="padding:6px 8px">Projeto</th><th style="padding:6px 8px">Atividade</th><th style="padding:6px 8px">Responsável</th></tr></thead>
+        <tbody>${grupo("Vencidos",venc)}${grupo("Vencem nesta semana",prox)}${lista.length?"":`<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--ink-faint)">Nenhum alerta de prazo. 🎉</td></tr>`}</tbody>
+      </table></div>
+    </div>
+    <div class="modal-foot"><button class="btn" id="al-fechar">Fechar</button></div>
+  </div></div>`;
+  $("#al-fechar").onclick=closeModal;
+  document.querySelectorAll("#modal-root [data-al-ativ]").forEach(x=>{ x.onclick=e=>{ e.preventDefault(); const id=x.dataset.alAtiv; closeModal(); irParaAtividade(id); }; });
+  document.querySelectorAll("#modal-root [data-al-fin]").forEach(x=>{ x.onclick=e=>{ e.preventDefault(); const pid=x.dataset.alFin; closeModal();
+    const pj=getProjeto(pid); if(!pj) return; ST.view="projeto"; ST.projetoId=pid; ST.projTab="financeiro"; ST.sessaoAtiva=pj.sessaoId||ST.sessaoAtiva; render(); }; });
+}
 /* Clique numa cor da barra de ocupação: azul = o que foi EXECUTADO na semana;
    verde/laranja/vermelho = o que está PLANEJADO (horas restantes por atividade). */
 function abrirDetalheOcupacao(colabId,semanaIni,tipo){
@@ -2946,8 +3011,23 @@ function ocupacaoSemanalHtml(semanaIni){
 function calcularAlertas(){
   const hoje=todayStr(); const out=[];
   const diasAteFimSemana=limitesSemanaCorrente().diasAteFim;
+  const semCor=limitesSemanaCorrente();
   DB.data.atividades.forEach(a=>{
-    if(!a.dataFimPrev || a.status==="Concluída" || a.status==="Cancelada" || (+a.progresso||0)>=100) return;
+    if(a.status==="Concluída" || a.status==="Cancelada" || (+a.progresso||0)>=100) return;
+    if(!a.dataFimPrev){
+      // sem término previsto: entra na SPRINT se começa nesta semana ou já está em andamento
+      const ini=a.dataInicioReal||a.dataInicioPrev;
+      const emCurso=a.status==="Em andamento"||(+a.progresso||0)>0;
+      if(ini && ini<=semCor.fim && (emCurso || ini>=semCor.ini)){
+        const pjS=getProjeto(a.projetoId);
+        out.push({tipo:"fisico",secao:"sprint",sev:"info",dias:daysBetween(hoje,ini),
+          rotulo:"Sem prazo definido", titulo:`Sem prazo definido: ${a.nome}`,
+          desc:nomeProjetoCod(a.projetoId), descHtml:rotuloProjetoHtml(pjS),
+          meta:`${ini>hoje?"inicia em "+fmtDate(ini):"iniciada em "+fmtDate(ini)} · ${a.progresso||0}% concluído`,
+          responsavel:nomesResponsaveisSprint(a,pjS).join(", "), projetoId:a.projetoId, atividadeId:a.id, notasProgresso:textoAnotacoesAtividade(a)});
+      }
+      return;
+    }
     const d=daysBetween(hoje,a.dataFimPrev);
     // fonte principal de atribuição: estimativasPessoas (o jeito real de alocar
     // gente numa atividade hoje). RACI "R" só como fallback, caso a atividade
@@ -2969,6 +3049,14 @@ function calcularAlertas(){
       desc:nomeProjetoCod(a.projetoId), descHtml:rotuloProjetoHtml(proj),
       meta:`vence em ${d} dia(s) · ${a.progresso||0}% concluído`,
       responsavel:resp, projetoId:a.projetoId, atividadeId:a.id, notasProgresso:textoAnotacoesAtividade(a)});
+    else if(a.dataInicioPrev && a.dataInicioPrev>=semCor.ini && a.dataInicioPrev<=semCor.fim){
+      // prazo é depois desta semana, mas a atividade COMEÇA nesta semana: entra na SPRINT
+      out.push({tipo:"fisico",secao:"sprint",sev:"info",dias:daysBetween(hoje,a.dataInicioPrev),
+        rotulo:"Inicia nesta semana", titulo:`Inicia nesta semana: ${a.nome}`,
+        desc:nomeProjetoCod(a.projetoId), descHtml:rotuloProjetoHtml(proj),
+        meta:`inicia em ${fmtDate(a.dataInicioPrev)} · prazo ${fmtDate(a.dataFimPrev)}`,
+        responsavel:resp, projetoId:a.projetoId, atividadeId:a.id, notasProgresso:textoAnotacoesAtividade(a)});
+    }
   });
   DB.data.financeiro.forEach(f=>{
     if(f.status!=="previsto" || !f.data) return;
@@ -3489,6 +3577,7 @@ function opcoesProjetosBusca(){
    ============================================================ */
 /* Status usados na Captação (numeração oficial). Mantenha a ordem. */
 const STATUS_CAPTACAO=[
+  "00 - Sem status",
   "01 - Captação de Cliente",
   "02 - Avaliação de Oportunidade de Editais e/ou Captação de Recurso e Viabilidade Técnica",
   "03 - Projeto em Estruturação com Time Interno",
@@ -3498,12 +3587,12 @@ const STATUS_CAPTACAO=[
   "07 - Projeto Submetido e em Acompanhamento",
   "08 - Projeto Não Aprovado",
   "09 - Projeto Aprovado",
-  "10 - Projeto Contratado",
-  "11 - Projeto Cancelado"
+  "10 - Projeto Contratado"
 ];
 /* status que NÃO contam como captação prevista (perdidos/encerrados) */
 const STATUS_CAPTACAO_FORA_PREVISTO=["05 - Projeto Declinado pelo Cliente","06 - Projeto Não Submetido","08 - Projeto Não Aprovado","11 - Projeto Cancelado"];
-/* status da captação que cancela o projeto automaticamente */
+/* LEGADO: o status "11 - Projeto Cancelado" não existe mais na lista de opções; o valor é reconhecido
+   apenas para que registros antigos que ainda o tenham continuem cancelados e fora da captação prevista. */
 const STATUS_CAPTACAO_CANCELADO="11 - Projeto Cancelado";
 /* status que liberam o botão "converter em projeto" */
 const STATUS_CAPTACAO_GATILHO=["09 - Projeto Aprovado","10 - Projeto Contratado"];
@@ -3528,6 +3617,7 @@ const SESSAO_CONFIG={
         help:"Opcional. Valor total do edital/programa de fomento, quando for diferente do valor pleiteado neste projeto."},
       {key:"prazoSubmissao",label:"Prazo de submissão",type:"date"},
       {key:"statusCaptacao",label:"Status da captação",type:"select",
+        help:"Em dúvida sobre algum status? Veja o botão “ⓘ Legenda dos status” no Funil de Captação.",
         options:STATUS_CAPTACAO.map(s=>({value:s,label:s}))}
     ],
     abasOcultas:["financeiro","raci"],
@@ -4729,9 +4819,10 @@ function viewPainel(v){
       <div class="pn-lbl"><span class="pn-dot" style="background:${f.cor}"></span>${f.nome}</div>
       <div class="pn-row"><span class="pn-big">${n}<span class="pn-unit">${n===1?"projeto":"projetos"}</span></span>${kpiValores?`<span class="pn-money" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</span>`:""}</div>
       <div class="pn-sub">${kpiValores?sub:esc(f.sub)}</div></div>`; };
-  const nAlertasPrazo=alertas.filter(a=>a.tipo==="fisico"||a.tipo==="financeiro").length;
+  const listaPrazos=alertas.filter(a=>(a.tipo==="fisico"||a.tipo==="financeiro") && a.sev!=="info");
+  const nAlertasPrazo=listaPrazos.length;
   const nVencidos=alertas.filter(a=>a.sev==="danger").length;
-  const cardAlertas=`<div class="card pn-tile">
+  const cardAlertas=`<div class="card pn-tile click" id="pn-alertas" title="Clique para ver as atividades com prazo vencido ou próximo">
       <div class="pn-lbl"><span class="pn-dot" style="background:${nAlertasPrazo?"var(--danger)":"var(--ok)"}"></span>Alertas de prazos</div>
       <div class="pn-row"><span class="pn-big">${nAlertasPrazo}<span class="pn-unit">alertas</span></span><span class="pn-money" style="color:${nVencidos?"var(--danger)":"var(--ink-soft)"}">${nVencidos} vencido(s)</span></div>
       <div class="pn-sub">Atividades e lançamentos com prazo próximo ou vencido</div></div>`;
@@ -4884,6 +4975,27 @@ function viewPainel(v){
     ? (reuProx.length? subTitulo("Próximas reuniões (até 7 dias)")+reuProx.map(alertaRowHtml).join("") : "")
       +(reuAberto.length? subTitulo("Reuniões em aberto (já realizadas, sem OK)")+reuAberto.map(alertaRowHtml).join("") : "")
     : vazioHtml(alertas.some(a=>a.secao==="reunioes")?"Nenhuma reunião para o filtro selecionado.":"Nenhuma reunião próxima ou em aberto.");
+  // ---- Tarefas concluídas na semana corrente (término real dentro da semana)
+  const concluidasSemana=DB.data.atividades.filter(a=>{
+      if(!(a.status==="Concluída"||(+a.progresso||0)>=100) || a.status==="Cancelada") return false;
+      if(!a.dataFimReal || a.dataFimReal<sem.ini || a.dataFimReal>sem.fim) return false;
+      const pj=getProjeto(a.projetoId); if(!pj) return false;
+      if(ehPerfilColaborador() && !usuarioVinculadoAtividade(a)) return false;
+      if(ST.painelAlertaPortfolio && pj.sessaoId!==ST.painelAlertaPortfolio) return false;
+      if(ST.painelAlertaProjeto && a.projetoId!==ST.painelAlertaProjeto) return false;
+      if(ST.painelAlertaResp && ST.painelAlertaResp!==SEM_RESP && !nomesResponsaveisAtividade(a,pj).includes(ST.painelAlertaResp)) return false;
+      return true;
+    }).sort((a,b)=>(b.dataFimReal||"").localeCompare(a.dataFimReal||"")||(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  const concluidasHtml=concluidasSemana.length?concluidasSemana.map(a=>{
+      const pj=getProjeto(a.projetoId), resp=nomesResponsaveisAtividade(a,pj).join(", ");
+      const hExec=(Array.isArray(a.estimativasPessoas)?a.estimativasPessoas:[]).reduce((t,x)=>t+(parseFloat(x.horasExecutadas)||0),0);
+      return `<div class="alert-row"><div class="ab" style="background:var(--ok)"></div>
+        <div class="at"><div class="alert-head"><span class="alert-meta">concluída em ${fmtDate(a.dataFimReal)}${hExec>0?" · "+fmtNum(hExec,1)+" h executadas":""}</span></div>
+          <div class="t"><a href="#" data-ir-ativ="${a.id}" style="color:inherit;text-decoration:underline;text-underline-offset:2px">${esc(a.nome)}</a></div>
+          <div class="d"><span class="proj-chip">${rotuloProjetoHtml(pj)}</span></div>
+          ${resp?`<div class="alert-resp"><span class="rl">Responsável:</span> <b>${esc(resp)}</b></div>`:""}</div>
+        <span class="badge b-ok">Concluída</span></div>`; }).join("")
+    : vazioHtml("Nenhuma tarefa concluída nesta semana ainda.");
   const semOcupIni=addDays(sem.ini,7*(ST.sprintSemanaOffset||0));
   const sprintOcupHtml=!veOcupacao()?"":`
     <div class="card-pad" style="border-top:1px solid var(--line)">
@@ -4911,12 +5023,13 @@ function viewPainel(v){
         </div>
       </div>
     </div>
-    ${secaoCard("vencidos","1. Alertas de prazos vencidos","atividades e lançamentos financeiros com prazo anterior a hoje",secVencidos.length,"b-danger",
+    ${secaoCard("vencidos","Alertas de prazos vencidos","atividades e lançamentos financeiros com prazo anterior a hoje",secVencidos.length,"b-danger",
       secVencidos.length? secVencidos.map(alertaRowHtml).join("") : vazioHtml(alertas.some(a=>a.secao==="vencidos")?"Nenhum alerta para o filtro selecionado.":"Nenhum prazo vencido. 🎉"))}
-    ${secaoCard("sprint","2. SPRINT","vencem (ou venceram) na semana corrente · "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),secSprint.length,"b-warn",
+    ${secaoCard("concluidas","Tarefas concluídas na semana","atividades concluídas de "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),concluidasSemana.length,"b-ok",concluidasHtml)}
+    ${secaoCard("sprint","SPRINT","vencem (ou venceram) na semana corrente · "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),secSprint.length,"b-warn",
       secSprint.length? sprintCarrosselHtml(secSprint) : vazioHtml(alertas.some(a=>a.secao==="sprint")?"Nenhum alerta para o filtro selecionado.":"Nada vence no restante desta semana."),sprintOcupHtml)}
-    ${secaoCard("reunioes","3. Próximas reuniões / reuniões em aberto","reuniões dos próximos 7 dias e as já realizadas que ainda não receberam OK",secReunioes.length,"b-info",reunioesCorpo)}
-    ${(ehPerfilColaborador()||!alertas.some(a=>a.secao==="duplicidades"))?"":secaoCard("duplicidades","4. Duplicidades","atividades com o mesmo nome em um ou mais cronogramas",secDup.length,"b-warn",
+    ${secaoCard("reunioes","Próximas reuniões / reuniões em aberto","reuniões dos próximos 7 dias e as já realizadas que ainda não receberam OK",secReunioes.length,"b-info",reunioesCorpo)}
+    ${(ehPerfilColaborador()||!alertas.some(a=>a.secao==="duplicidades"))?"":secaoCard("duplicidades","Duplicidades","atividades com o mesmo nome em um ou mais cronogramas",secDup.length,"b-warn",
       secDup.length? secDup.map(alertaRowHtml).join("") : vazioHtml(alertas.some(a=>a.secao==="duplicidades")?"Nenhum alerta para o filtro selecionado.":"Nenhuma duplicidade encontrada."))}
   `;
 
@@ -5117,6 +5230,7 @@ function viewPainel(v){
   v.querySelectorAll("[data-alerta-ok-reuniao]").forEach(b=>{
     b.onclick=()=>marcarReuniaoOkRapido(b.dataset.alertaOkReuniao, b.dataset.proj);
   });
+  if($("#pn-alertas")) $("#pn-alertas").onclick=()=>abrirDetalheAlertasPrazo(listaPrazos);
   v.querySelectorAll("[data-funil]").forEach(el=>{
     el.onclick=()=>{ const f=FUNIL.find(x=>x.k===el.dataset.funil);
       abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto",
@@ -5618,55 +5732,64 @@ function abrirDetalheProjetoDash(pid){
 function abrirOrigemHoras(){
   const hoje=todayStr();
   const ORIG={apontamento:"Apontamento antigo",anotacao:"Anotação de progresso",distribuida:"Executada sem data (distribuída)"};
+  const ORIG_CURTO={apontamento:"Apontamento",anotacao:"Anotação",distribuida:"Sem data"};
   const todas=horasConsolidadas().map(h=>Object.assign({},h,{origem:h.origem||"apontamento"}));
-  const ano=ST.dashYear;
+  const anosSet=new Set(todas.map(h=>+yearOf(h.data)).filter(Boolean)); anosSet.add(+ST.dashYear);
+  const anos=[...anosSet].sort((a,b)=>b-a);
   const cats=[...new Set(todas.map(h=>h.categoriaId||""))];
-  const estado={mes:"",cat:"",origem:"",colab:ST.dashColab||""};
+  const estado={ano:+ST.dashYear,mes:"",cat:"",origem:"",colab:ST.dashColab||""};
   const colabs=[...new Set(todas.map(h=>h.colaboradorId||""))].filter(Boolean).sort((a,b)=>nomeColab(a).localeCompare(nomeColab(b),"pt-BR"));
   $("#modal-root").innerHTML=`
-  <div class="overlay"><div class="modal wide" style="max-width:1000px">
-    <div class="modal-head"><h3>Origem das horas executadas — ${ano}</h3></div>
+  <div class="overlay"><div class="modal wide" style="max-width:1100px">
+    <div class="modal-head"><h3>Origem das horas executadas — <span id="oh-ano-t">${estado.ano}</span></h3></div>
     <div class="modal-body">
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <select class="select" id="oh-ano" title="Ano">${anos.map(y=>`<option value="${y}" ${y===estado.ano?"selected":""}>${y}</option>`).join("")}</select>
         ${colabs.length>1?`<select class="select" id="oh-colab"><option value="">Todos os colaboradores</option>${colabs.map(c=>`<option value="${esc(c)}" ${c===estado.colab?"selected":""}>${esc(nomeColab(c))}</option>`).join("")}</select>`:""}
         <select class="select" id="oh-mes"><option value="">Todos os meses</option>${MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("")}</select>
         <select class="select" id="oh-cat"><option value="">Todas as categorias</option>${cats.map(c=>`<option value="${esc(c)}">${esc(c?nomeCategoria(c):"Sem categoria")}</option>`).join("")}</select>
         <select class="select" id="oh-orig"><option value="">Todas as origens</option>${Object.entries(ORIG).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
       </div>
       <div id="oh-resumo" style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px"></div>
-      <div id="oh-lista" style="max-height:55vh;overflow:auto"></div>
+      <div id="oh-lista" style="max-height:52vh;overflow:auto;border:1px solid var(--line-soft);border-radius:8px"></div>
     </div>
     <div class="modal-foot"><button class="btn" id="oh-fechar">Fechar</button></div>
   </div></div>`;
   function desenhar(){
-    const lista=todas.filter(h=>yearOf(h.data)===ano
+    $("#oh-ano-t").textContent=estado.ano;
+    const lista=todas.filter(h=>+yearOf(h.data)===estado.ano
       && (!estado.mes || parseInt((h.data||"").slice(5,7),10)===+estado.mes)
       && (!estado.colab || (h.colaboradorId||"")===estado.colab)
       && (!estado.cat || (h.categoriaId||"")===estado.cat)
       && (!estado.origem || h.origem===estado.origem))
       .sort((a,b)=>(a.data||"").localeCompare(b.data||"")||(b.horas-a.horas));
-    const tot={}; let futuro=0;
-    lista.forEach(h=>{ if(h.data>hoje) futuro+=(+h.horas||0); else tot[h.origem]=(tot[h.origem]||0)+(+h.horas||0); });
-    $("#oh-resumo").innerHTML=Object.entries(ORIG).filter(([k])=>tot[k]).map(([k,l])=>`${l}: <b>${fmtNum(tot[k],1)} h</b>`).join(" · ")
-      +(futuro>0.04?` · <span style="color:var(--danger)">com data futura (NÃO contadas no gráfico): <b>${fmtNum(futuro,1)} h</b></span>`:"")
-      ||"Nenhum registro para o filtro.";
-    $("#oh-lista").innerHTML=lista.length?`<table class="tbl" style="width:100%;font-size:12px;border-collapse:collapse">
-      <thead><tr style="text-align:left;color:var(--ink-faint)"><th>Data</th><th>Origem</th><th>Projeto</th><th>Atividade</th><th>Colaborador</th><th style="text-align:right">Horas</th><th>Detalhe</th></tr></thead>
+    const tot={}; let futuro=0, totalGeral=0;
+    lista.forEach(h=>{ if(h.data>hoje) futuro+=(+h.horas||0); else { tot[h.origem]=(tot[h.origem]||0)+(+h.horas||0); totalGeral+=(+h.horas||0); } });
+    $("#oh-resumo").innerHTML=lista.length
+      ? `Total: <b>${fmtNum(totalGeral,1)} h</b> · `+Object.entries(ORIG).filter(([k])=>tot[k]).map(([k,l])=>`${l}: <b>${fmtNum(tot[k],1)} h</b>`).join(" · ")
+        +(futuro>0.04?` · <span style="color:var(--danger)">com data futura (NÃO contadas no gráfico): <b>${fmtNum(futuro,1)} h</b></span>`:"")
+      : "Nenhum registro para o filtro.";
+    const mostraColab=!estado.colab;   // com um colaborador filtrado, a coluna é desnecessária
+    const th='style="position:sticky;top:0;z-index:2;background:#eef3fb;padding:8px;text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft)"';
+    const td='style="padding:7px 8px;vertical-align:top;line-height:1.35;word-break:break-word"';
+    const clamp=t=>`<div style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden" title="${esc(t)}">${esc(t)}</div>`;
+    $("#oh-lista").innerHTML=lista.length?`<table style="width:100%;table-layout:fixed;font-size:12.5px;border-collapse:separate;border-spacing:0">
+      <colgroup><col style="width:58px"><col style="width:96px"><col style="width:23%"><col style="width:27%">${mostraColab?'<col style="width:12%">':""}<col style="width:58px"><col></colgroup>
+      <thead><tr><th ${th}>Data</th><th ${th}>Origem</th><th ${th}>Projeto</th><th ${th}>Atividade</th>${mostraColab?`<th ${th}>Colaborador</th>`:""}<th ${th.replace("text-align:left","text-align:right")}>Horas</th><th ${th}>Detalhe</th></tr></thead>
       <tbody>${lista.map(h=>{
         const fut=h.data>hoje;
-        const det=h.origem==="distribuida"?"período "+(h.periodo||"")
-          :h.origem==="anotacao"?(h.nota||"")
-          :(h.descricao||"");
-        return `<tr style="border-top:1px solid var(--line-soft);${fut?"color:var(--danger)":""}">
-          <td style="white-space:nowrap">${fmtDate(h.data)}${fut?" ⚠":""}</td>
-          <td>${ORIG[h.origem]||h.origem}</td>
-          <td>${esc(nomeProjetoCod(h.projetoId))}</td>
-          <td>${esc(h.atividadeId?nomeAtividade(h.atividadeId):"(sem atividade)")}</td>
-          <td>${esc(h.colaboradorId?nomeColab(h.colaboradorId):"—")}</td>
-          <td style="text-align:right">${fmtNum(+h.horas||0,1)}</td>
-          <td>${esc(det)}${fut?" — data futura, não contada":""}</td></tr>`;}).join("")}</tbody></table>`
+        const det=(h.origem==="distribuida"?"período "+(h.periodo||""):h.origem==="anotacao"?(h.nota||""):(h.descricao||""))+(fut?" — data futura, não contada":"");
+        return `<tr style="${fut?"color:var(--danger)":""}">
+          <td ${td.replace("line-height","white-space:nowrap;line-height")}>${fmtDate(h.data).slice(0,5)}${fut?" ⚠":""}</td>
+          <td ${td}>${ORIG_CURTO[h.origem]||h.origem}</td>
+          <td ${td}>${clamp(nomeProjetoCod(h.projetoId))}</td>
+          <td ${td}>${clamp(h.atividadeId?nomeAtividade(h.atividadeId):"(sem atividade)")}</td>
+          ${mostraColab?`<td ${td}>${clamp(h.colaboradorId?nomeColab(h.colaboradorId):"—")}</td>`:""}
+          <td ${td.replace("word-break","text-align:right;font-variant-numeric:tabular-nums;word-break")}>${fmtNum(+h.horas||0,1)}</td>
+          <td ${td}>${clamp(det)}</td></tr>`;}).join("").replace(/<tr /g,'<tr class="oh-row" ')}</tbody></table>`
       :`<div class="empty" style="padding:16px">Nenhum registro.</div>`;
   }
+  $("#oh-ano").onchange=e=>{ estado.ano=+e.target.value; desenhar(); };
   if($("#oh-colab")) $("#oh-colab").onchange=e=>{ estado.colab=e.target.value; desenhar(); };
   $("#oh-mes").onchange=e=>{ estado.mes=e.target.value; desenhar(); };
   $("#oh-cat").onchange=e=>{ estado.cat=e.target.value; desenhar(); };
@@ -5750,7 +5873,7 @@ const CAPT_CHAVES={
   nome:p=>p.nome||"",
   cliente:p=>p.cliente||"",
   pontoFocal:p=>p.pontoFocal||"",
-  statusCaptacao:p=>{ const i=STATUS_CAPTACAO.indexOf(p.statusCaptacao); return i<0?"":i; },
+  statusCaptacao:p=>{ const i=STATUS_CAPTACAO.indexOf(p.statusCaptacao||STATUS_CAPTACAO[0]); return i<0?"":i; },
   status:p=>ORDEM_STATUS_PORTFOLIO[statusCalculado(p)]??"",
   despesas:p=>despesasProjeto(p.id),
   margem:p=>{ const m=margemProjeto(p); return m==null?"":m; },
@@ -5789,13 +5912,13 @@ function funilCaptacao(){
   const conc=aprov.filter(p=>projetoConcluido(p));
   const perdidos=todos.filter(p=>["05","06","08","11"].includes(pf(p)));
   return [
-    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:estr,sub:"Status 01 a 04 · em preparação"},
+    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:estr,sub:"Status 00 a 04 · em preparação"},
     {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:subm,sub:"Status 07 · em acompanhamento"},
     {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · aprovados e contratados"},
     {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,sub:"Aprovados com projeto ativo"},
     {k:"conc",nome:"Executados",cor:"var(--gold)",lista:conc,sub:"Aprovados já concluídos"},
     {k:"total",nome:"Total pleiteado",cor:"var(--ink-soft)",lista:todos,
-      sub:"Todos os status · inclui "+perdidos.length+" não aprovado(s), declinado(s) ou cancelado(s)"}
+      sub:"Todos os status · inclui "+perdidos.length+" não aprovado(s), declinado(s) ou não submetido(s)"}
   ];
 }
 function funilCaptacaoHtml(FC){
@@ -5875,6 +5998,7 @@ function viewPortfolio(v){
   <div class="toolbar">
     <input class="search" id="q" placeholder="Buscar por nome, código, cliente ou ponto focal…" value="${esc(ST.search.portfolio||"")}">
     <div class="field-inline" style="color:var(--ink-faint)">Clique no título de uma coluna para ordenar</div>
+    ${ehCapt?`<button class="btn ghost" id="btn-legenda-capt" title="Significado de cada status de captação">ⓘ Legenda dos status</button>`:""}
     <button class="btn${ST.portfolioMostrarConcluidos?" active":""}" id="btn-concluidos">
       ${ST.portfolioMostrarConcluidos?"✓ ":""}Mostrar concluídos${concluidosOcultos>0&&!ST.portfolioMostrarConcluidos?" ("+concluidosOcultos+")":""}
     </button>
@@ -5891,6 +6015,7 @@ function viewPortfolio(v){
 
   $("#q").oninput=e=>{ ST.search.portfolio=e.target.value; viewPortfolio(v); };
   if($("#ord-portfolio")) $("#ord-portfolio").onchange=e=>{ ST[kOrd]=e.target.value; viewPortfolio(v); };
+  if($("#btn-legenda-capt")) $("#btn-legenda-capt").onclick=abrirLegendaStatusCaptacao;
   v.querySelectorAll("[data-fc]").forEach(el=>{
     el.onclick=()=>{ const f=FC.find(x=>x.k===el.dataset.fc);
       abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto",
@@ -8042,19 +8167,19 @@ function viewEquipe(v){
       !((c.projetosIds||[]).includes(p.id)) &&
       (p.stakeholders||[]).some(s=>s.classificacao==="Primário" && s.colaboradorVinculadoId===c.id));
     const todos=[...diretos,...viaStakeholder];
-    return todos.length ? todos.map(p=>esc(p.nome)).join(", ") : '<span style="color:var(--ink-faint)">nenhum</span>';
+    return todos.length ? todos.map(p=>`<div style="margin-bottom:3px">• ${esc(p.nome)}</div>`).join("") : '<span style="color:var(--ink-faint)">nenhum</span>';
   }
   function rowsFor(list, showProjetos){
     return list.map(c=>{
       const h=horasConsolidadas().filter(x=>x.colaboradorId===c.id).reduce((s,x)=>s+(+x.horas||0),0);
       return `<tr>
-        <td style="font-weight:600">${esc(c.nome)}${c.tipo!=="parceiro"?`<div style="font-size:11px;color:var(--ink-faint);font-weight:400">${esc(rotuloPerfil(c.papel))}</div>`:""}</td>
+        <td style="font-weight:600;word-break:break-word">${esc(c.nome)}${c.tipo!=="parceiro"?`<div style="font-size:11px;color:var(--ink-faint);font-weight:400">${esc(rotuloPerfil(c.papel))}</div>`:""}</td>
         <td>${esc(c.cargo||"—")}</td>
         <td style="font-size:12px;color:var(--ink-soft)">${esc(c.organizacao||"—")}</td>
-        <td style="font-size:12px;color:var(--ink-soft)">${esc(c.email||"—")}</td>
+        <td class="email" style="font-size:12px;color:var(--ink-soft)" title="${esc(c.email||"")}">${esc(c.email||"—")}</td>
         <td class="num">${c.custoHora?fmtBRL(c.custoHora):"—"}</td>
         <td class="num">${c.tipo==="parceiro"?'<span style="color:var(--ink-faint)">n/a</span>':fmtH(h)}</td>
-        ${showProjetos?`<td style="font-size:12px;color:var(--ink-soft);max-width:220px">${nomesProjetosVinculados(c)}</td>`:""}
+        ${showProjetos?`<td style="font-size:12px;color:var(--ink-soft);line-height:1.4">${nomesProjetosVinculados(c)}</td>`:""}
         <td class="actions"><button class="btn-icon" data-edc="${c.id}">✎</button>
           <button class="btn-icon del" data-dlc="${c.id}">🗑</button></td></tr>`;
     }).join("");
@@ -8074,14 +8199,14 @@ function viewEquipe(v){
     <div class="card" style="margin-bottom:18px">
       <div class="card-head"><h3>Equipe interna <span class="tag" style="margin-left:6px">${internos.length}</span></h3>
         <span class="hint">Apontam horas, têm custo e podem acessar o app</span></div>
-      ${internos.length?`<div class="table-wrap"><table><thead>${headers}</thead>
+      ${internos.length?`<div class="table-wrap"><table class="tbl-pessoas"><colgroup><col style="width:25%"><col style="width:15%"><col style="width:15%"><col style="width:20%"><col style="width:9%"><col style="width:10%"><col style="width:66px"></colgroup><thead>${headers}</thead>
         <tbody>${rowsFor(internos)}</tbody></table></div>`
         :`<div style="padding:24px;color:var(--ink-faint);font-size:13px;text-align:center">Nenhum colaborador interno.</div>`}
     </div>
     <div class="card">
       <div class="card-head"><h3>Parceiros externos <span class="tag" style="margin-left:6px;background:#fff1cf;color:#9a5b00">${parceiros.length}</span></h3>
         <span class="hint">Participam da RACI · sem remuneração · sem acesso ao app</span></div>
-      ${parceiros.length?`<div class="table-wrap"><table><thead>${headersParceiros}</thead>
+      ${parceiros.length?`<div class="table-wrap"><table class="tbl-pessoas"><colgroup><col style="width:19%"><col style="width:9%"><col style="width:10%"><col style="width:13%"><col style="width:8%"><col style="width:8%"><col style="width:27%"><col style="width:66px"></colgroup><thead>${headersParceiros}</thead>
         <tbody>${rowsFor(parceiros, true)}</tbody></table></div>`
         :`<div style="padding:24px;color:var(--ink-faint);font-size:13px;text-align:center">Nenhum parceiro cadastrado.</div>`}
     </div>`;
@@ -10124,6 +10249,11 @@ function openForm(cfg){
           <input type="checkbox" data-k="${f.key}" ${dis} ${v?"checked":""} style="width:auto;margin:0">
           ${esc(f.checkboxLabel||"")}
         </label>`;
+    }else if(f.type==="number" && (f.money || /\(R\$\)/.test(f.label||""))){
+      // valores em reais: aceita e mostra milhares com ponto e centavos com vírgula (R$ 1.234.567,89)
+      const nv=(v==null||v==="")?"":Number(v);
+      input=`<input type="text" inputmode="decimal" data-k="${f.key}" data-money="1" ${dis} autocomplete="off"
+        value="${esc(nv===""||isNaN(nv)?"":nv.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}))}" placeholder="${esc(f.placeholder||"0,00")}">`;
     }else{
       const t=f.type||"text";
       const extra=t==="number"?`step="${f.step||"any"}" min="${f.min!=null?f.min:""}"`:"";
@@ -10146,6 +10276,26 @@ function openForm(cfg){
       <button class="btn ghost" id="m-cancel">${cfg.somenteLeitura?"Fechar":"Cancelar"}</button>
       ${cfg.somenteLeitura?"":`<button class="btn" id="m-save">Salvar</button>`}
     </div></div></div>`;
+  // máscara dos campos em reais: pontos de milhar automáticos e vírgula para os centavos
+  $("#f-grid").querySelectorAll("input[data-money]").forEach(inp=>{
+    const fmt=raw=>{
+      let t=String(raw).replace(/[^\d,]/g,"");
+      const i=t.indexOf(",");
+      let int=i>=0?t.slice(0,i):t, dec=i>=0?t.slice(i+1).replace(/,/g,"").slice(0,2):null;
+      int=int.replace(/^0+(?=\d)/,"").replace(/\B(?=(\d{3})+(?!\d))/g,".");
+      return dec!==null?int+","+dec:int;
+    };
+    inp.addEventListener("input",()=>{
+      const aEnd=inp.value.length-(inp.selectionStart||0);
+      const novo=fmt(inp.value); inp.value=novo;
+      const pos=Math.max(0,novo.length-aEnd); inp.setSelectionRange(pos,pos);
+    });
+    inp.addEventListener("blur",()=>{
+      if(inp.value==="") return;
+      let t=inp.value.replace(/\./g,"").replace(",","."), n=parseFloat(t);
+      if(!isNaN(n)) inp.value=n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+    });
+  });
   if(cfg.aviso){
     const av=document.createElement("div");
     av.className="help-banner"; av.style.marginBottom="12px";
@@ -10434,6 +10584,15 @@ function openForm(cfg){
         vals[el.dataset.k]=el.checked;
         return;
       }
+      if(el.dataset.money){
+        // "1.234.567,89" → "1234567.89" (número puro para os cálculos e para o banco)
+        let t=String(el.value||"").replace(/[^\d,.\-]/g,"");
+        if(t.includes(",")) t=t.replace(/\./g,"").replace(",",".");
+        else { const pt=t.split("."); if(pt.length>2||(pt.length===2&&pt[1].length===3)) t=pt.join(""); }
+        const n=parseFloat(t);
+        vals[el.dataset.k]=(t===""||isNaN(n))?"":String(n);
+        return;
+      }
       // campos de data vazios devem virar null, nunca "" — o Postgres rejeita
       // string vazia em coluna do tipo date com o erro 22007.
       if(fdef && (fdef.type==="date"||fdef.type==="dateSameAs") && el.value===""){
@@ -10693,7 +10852,7 @@ function formProjeto(p,sessaoIdDefault){
     });
   }
   abrir(p||Object.assign({status:"Planejado",dataInicio:todayStr(),sessaoId:sessaoIdDefault||null},
-    sessaoIdDefault==="captacao"?{statusCaptacao:STATUS_CAPTACAO[0]}:{}));
+    sessaoIdDefault==="captacao"?{statusCaptacao:STATUS_CAPTACAO[1]}:{}));
 }
 
 /* ---- FORM: ATIVIDADE (removido campo responsavelId) ---- */
