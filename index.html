@@ -141,6 +141,7 @@
   .pn-big{font-family:var(--fh);font-size:24px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
   .pn-unit{font-size:13px;font-weight:600;color:var(--ink-soft);letter-spacing:0;margin-left:6px}
   .pn-money{font-size:14px;font-weight:700;color:var(--accent);white-space:nowrap}
+  .pn-grid-auto{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
   .pn-sub{font-size:11.5px;color:var(--ink-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media(max-width:1280px){.g6{grid-template-columns:repeat(3,1fr)}}
   @media(max-width:1080px){.g3,.g4,.g5,.g6{grid-template-columns:repeat(2,1fr)}}
@@ -4710,14 +4711,10 @@ function viewPainel(v){
   // A receita é a do ano vigente (aba Financeiro › Receita SENAI por ano).
   const emProj=ps.filter(p=>p.sessaoId!=="captacao");
   const recAno=p=>receitaDoAno(p,anoVigente);
-  const fSubm=emCapt.filter(p=>pf(p)==="07");
-  const fEstr=emCapt.filter(p=>pf(p)!=="07");
   const fExec=emProj.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
   const fConc=emProj.filter(p=>projetoConcluido(p) && +anoConclusaoProjeto(p)===anoVigente);
   const totRec=p=>+p.receita||0;
   const FUNIL=[
-    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:fEstr,val:totRec,sub:"Captação em estruturação"},
-    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:fSubm,val:totRec,sub:"Captação submetida e em acompanhamento"},
     {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:fExec,val:recAno,ano:true,sub:"Projetos ativos (exceto Funil de Captação)"},
     {k:"conc",nome:"Concluídos",cor:"var(--ok)",lista:fConc,val:recAno,ano:true,sub:"Concluídos em "+anoVigente},
     {k:"total",nome:"Total",cor:"var(--ink-soft)",lista:[...fExec,...fConc],val:recAno,ano:true,sub:"Em execução + concluídos em "+anoVigente}
@@ -4741,7 +4738,6 @@ function viewPainel(v){
   const F=k=>FUNIL.find(f=>f.k===k);
   const kpis=`
   <div class="pn-grid">
-    ${cardFunil(F("estr"))}${cardFunil(F("subm"))}
     ${cardFunil(F("exec"))}${cardAlertas}
     ${cardFunil(F("conc"))}${cardFunil(F("total"))}
   </div>`;
@@ -5780,6 +5776,36 @@ function ordenarCaptacao(lista){
     return r!==0 ? r*mult : porNome(a,b);
   });
 }
+/* FUNIL DE CAPTAÇÃO — quadros-resumo no topo da sessão.
+   Considera todo projeto que nasceu na captação (tem status de captação), mesmo depois de migrar
+   para a sessão de projetos. O Total inclui os não aprovados: houve esforço hora-homem na tentativa. */
+function funilCaptacao(){
+  const todos=DB.data.projetos.filter(p=>p.sessaoId==="captacao" || (p.statusCaptacao||"")!=="");
+  const pf=p=>(p.statusCaptacao||"").slice(0,2);
+  const estr=todos.filter(p=>p.sessaoId==="captacao" && !["05","06","07","08","09","10","11"].includes(pf(p)));
+  const subm=todos.filter(p=>pf(p)==="07");
+  const aprov=todos.filter(p=>["09","10"].includes(pf(p)));
+  const exec=aprov.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
+  const conc=aprov.filter(p=>projetoConcluido(p));
+  const perdidos=todos.filter(p=>["05","06","08","11"].includes(pf(p)));
+  return [
+    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:estr,sub:"Status 01 a 04 · em preparação"},
+    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:subm,sub:"Status 07 · em acompanhamento"},
+    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · aprovados e contratados"},
+    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,sub:"Aprovados com projeto ativo"},
+    {k:"conc",nome:"Executados",cor:"var(--gold)",lista:conc,sub:"Aprovados já concluídos"},
+    {k:"total",nome:"Total pleiteado",cor:"var(--ink-soft)",lista:todos,
+      sub:"Todos os status · inclui "+perdidos.length+" não aprovado(s), declinado(s) ou cancelado(s)"}
+  ];
+}
+function funilCaptacaoHtml(FC){
+  return `<div class="pn-grid pn-grid-auto" style="margin-bottom:14px">${FC.map(f=>{
+    const tot=f.lista.reduce((t,p)=>t+(+p.receita||0),0), n=f.lista.length;
+    return `<div class="card pn-tile click" data-fc="${f.k}" title="${esc(f.sub)} — clique para ver o detalhamento por projeto">
+      <div class="pn-lbl"><span class="pn-dot" style="background:${f.cor}"></span>${f.nome}</div>
+      <div class="pn-row"><span class="pn-big">${n}<span class="pn-unit">${n===1?"projeto":"projetos"}</span></span><span class="pn-money" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</span></div>
+      <div class="pn-sub">${f.sub}</div></div>`; }).join("")}</div>`;
+}
 function viewPortfolio(v){
   const sessaoId=ST.sessaoAtiva||null;
   const direto=projetoAberturaDireta(sessaoId);
@@ -5843,7 +5869,9 @@ function viewPortfolio(v){
       </td></tr>`;
   }).join("");
 
+  const FC=ehCapt?funilCaptacao():[];
   v.innerHTML=`
+  ${ehCapt?funilCaptacaoHtml(FC):""}
   <div class="toolbar">
     <input class="search" id="q" placeholder="Buscar por nome, código, cliente ou ponto focal…" value="${esc(ST.search.portfolio||"")}">
     <div class="field-inline" style="color:var(--ink-faint)">Clique no título de uma coluna para ordenar</div>
@@ -5863,6 +5891,12 @@ function viewPortfolio(v){
 
   $("#q").oninput=e=>{ ST.search.portfolio=e.target.value; viewPortfolio(v); };
   if($("#ord-portfolio")) $("#ord-portfolio").onchange=e=>{ ST[kOrd]=e.target.value; viewPortfolio(v); };
+  v.querySelectorAll("[data-fc]").forEach(el=>{
+    el.onclick=()=>{ const f=FC.find(x=>x.k===el.dataset.fc);
+      abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto",
+        "Projetos desta etapa do funil, do maior para o menor valor pleiteado. "+(f.k==="total"?"O total inclui os projetos não aprovados, pois houve esforço hora-homem na tentativa. ":"")+"Clique num projeto para abri-lo.",
+        null,"Valor pleiteado"); };
+  });
   v.querySelectorAll("th[data-sort]").forEach(th=>{
     const acionar=()=>{
       const col=th.dataset.sort, atual=sortPortfolio();
