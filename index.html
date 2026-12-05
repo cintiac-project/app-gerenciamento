@@ -143,8 +143,9 @@
   .pn-money{font-size:14px;font-weight:700;color:var(--accent);white-space:nowrap}
   .pn-grid-auto{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
   .pn-grid-5{grid-template-columns:repeat(5,minmax(0,1fr))}
-  @media(max-width:1280px){.pn-grid-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
-  @media(max-width:720px){.pn-grid-5{grid-template-columns:1fr}}
+  /* 5 quadros por linha em qualquer tela de computador; só encolhe a fonte quando o espaço aperta */
+  @media(max-width:1400px){.pn-grid-5{gap:8px}.pn-grid-5 .pn-tile{padding:9px 11px}.pn-grid-5 .pn-big{font-size:21px}.pn-grid-5 .pn-unit{font-size:12px;margin-left:4px}.pn-grid-5 .pn-money{font-size:13px}.pn-grid-5 .pn-lbl{font-size:10.5px;letter-spacing:.04em}}
+  @media(max-width:720px){.pn-grid-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .tbl-pessoas{table-layout:fixed;width:100%}
   .tbl-pessoas th,.tbl-pessoas td{vertical-align:top;overflow-wrap:anywhere}
   .tbl-pessoas td.email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
