@@ -5741,7 +5741,7 @@ function abrirOrigemHoras(){
   const anosSet=new Set(todas.map(h=>+yearOf(h.data)).filter(Boolean)); anosSet.add(+ST.dashYear);
   const anos=[...anosSet].sort((a,b)=>b-a);
   const cats=[...new Set(todas.map(h=>h.categoriaId||""))];
-  const estado={ano:+ST.dashYear,mes:"",cat:"",origem:"",colab:ST.dashColab||""};
+  const estado={ano:+ST.dashYear,mes:"",cat:"",colab:ST.dashColab||""};
   const colabs=[...new Set(todas.map(h=>h.colaboradorId||""))].filter(Boolean).sort((a,b)=>nomeColab(a).localeCompare(nomeColab(b),"pt-BR"));
   $("#modal-root").innerHTML=`
   <div class="overlay"><div class="modal wide" style="max-width:1100px">
@@ -5752,7 +5752,6 @@ function abrirOrigemHoras(){
         ${colabs.length>1?`<select class="select" id="oh-colab"><option value="">Todos os colaboradores</option>${colabs.map(c=>`<option value="${esc(c)}" ${c===estado.colab?"selected":""}>${esc(nomeColab(c))}</option>`).join("")}</select>`:""}
         <select class="select" id="oh-mes"><option value="">Todos os meses</option>${MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("")}</select>
         <select class="select" id="oh-cat"><option value="">Todas as categorias</option>${cats.map(c=>`<option value="${esc(c)}">${esc(c?nomeCategoria(c):"Sem categoria")}</option>`).join("")}</select>
-        <select class="select" id="oh-orig"><option value="">Todas as origens</option>${Object.entries(ORIG).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
       </div>
       <div id="oh-resumo" style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px"></div>
       <div id="oh-lista" style="max-height:52vh;overflow:auto;border:1px solid var(--line-soft);border-radius:8px"></div>
@@ -5764,8 +5763,7 @@ function abrirOrigemHoras(){
     const lista=todas.filter(h=>+yearOf(h.data)===estado.ano
       && (!estado.mes || parseInt((h.data||"").slice(5,7),10)===+estado.mes)
       && (!estado.colab || (h.colaboradorId||"")===estado.colab)
-      && (!estado.cat || (h.categoriaId||"")===estado.cat)
-      && (!estado.origem || h.origem===estado.origem))
+      && (!estado.cat || (h.categoriaId||"")===estado.cat))
       .sort((a,b)=>(a.data||"").localeCompare(b.data||"")||(b.horas-a.horas));
     const tot={}; let futuro=0, totalGeral=0;
     lista.forEach(h=>{ if(h.data>hoje) futuro+=(+h.horas||0); else { tot[h.origem]=(tot[h.origem]||0)+(+h.horas||0); totalGeral+=(+h.horas||0); } });
@@ -5778,14 +5776,13 @@ function abrirOrigemHoras(){
     const td='style="padding:7px 8px;vertical-align:top;line-height:1.35;word-break:break-word"';
     const clamp=t=>`<div style="display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden" title="${esc(t)}">${esc(t)}</div>`;
     $("#oh-lista").innerHTML=lista.length?`<table style="width:100%;table-layout:fixed;font-size:12.5px;border-collapse:separate;border-spacing:0">
-      <colgroup><col style="width:58px"><col style="width:96px"><col style="width:23%"><col style="width:27%">${mostraColab?'<col style="width:12%">':""}<col style="width:58px"><col></colgroup>
-      <thead><tr><th ${th}>Data</th><th ${th}>Origem</th><th ${th}>Projeto</th><th ${th}>Atividade</th>${mostraColab?`<th ${th}>Colaborador</th>`:""}<th ${th.replace("text-align:left","text-align:right")}>Horas</th><th ${th}>Detalhe</th></tr></thead>
+      <colgroup><col style="width:58px"><col style="width:25%"><col style="width:27%">${mostraColab?'<col style="width:12%">':""}<col style="width:58px"><col></colgroup>
+      <thead><tr><th ${th}>Data</th><th ${th}>Projeto</th><th ${th}>Atividade</th>${mostraColab?`<th ${th}>Colaborador</th>`:""}<th ${th.replace("text-align:left","text-align:right")}>Horas</th><th ${th}>Detalhe</th></tr></thead>
       <tbody>${lista.map(h=>{
         const fut=h.data>hoje;
         const det=(h.origem==="distribuida"?"período "+(h.periodo||""):h.origem==="anotacao"?(h.nota||""):(h.descricao||""))+(fut?" — data futura, não contada":"");
         return `<tr style="${fut?"color:var(--danger)":""}">
           <td ${td.replace("line-height","white-space:nowrap;line-height")}>${fmtDate(h.data).slice(0,5)}${fut?" ⚠":""}</td>
-          <td ${td}>${ORIG_CURTO[h.origem]||h.origem}</td>
           <td ${td}>${clamp(nomeProjetoCod(h.projetoId))}</td>
           <td ${td}>${clamp(h.atividadeId?nomeAtividade(h.atividadeId):"(sem atividade)")}</td>
           ${mostraColab?`<td ${td}>${clamp(h.colaboradorId?nomeColab(h.colaboradorId):"—")}</td>`:""}
@@ -5797,7 +5794,6 @@ function abrirOrigemHoras(){
   if($("#oh-colab")) $("#oh-colab").onchange=e=>{ estado.colab=e.target.value; desenhar(); };
   $("#oh-mes").onchange=e=>{ estado.mes=e.target.value; desenhar(); };
   $("#oh-cat").onchange=e=>{ estado.cat=e.target.value; desenhar(); };
-  $("#oh-orig").onchange=e=>{ estado.origem=e.target.value; desenhar(); };
   $("#oh-fechar").onclick=closeModal;
   desenhar();
 }
