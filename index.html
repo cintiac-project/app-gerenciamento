@@ -5903,11 +5903,14 @@ function ordenarCaptacao(lista){
    Considera todo projeto que nasceu na captação (tem status de captação), mesmo depois de migrar
    para a sessão de projetos. O Total inclui os não aprovados: houve esforço hora-homem na tentativa. */
 function funilCaptacao(){
-  const todos=DB.data.projetos.filter(p=>p.sessaoId==="captacao" || (p.statusCaptacao||"")!=="");
+  // Projetos que já migraram para a sessão de destino (Gestão de Projetos) foram aprovados,
+  // mesmo que não tenham status de captação preenchido (ex.: aprovados antes do funil existir).
+  const destino=((cfgSessao("captacao")||{}).conversao||{}).destino||"gestao_projetos";
+  const todos=DB.data.projetos.filter(p=>p.sessaoId==="captacao" || p.sessaoId===destino || (p.statusCaptacao||"")!=="");
   const pf=p=>(p.statusCaptacao||"").slice(0,2);
   const estr=todos.filter(p=>p.sessaoId==="captacao" && !["05","06","07","08","09","10","11"].includes(pf(p)));
   const subm=todos.filter(p=>pf(p)==="07");
-  const aprov=todos.filter(p=>["09","10"].includes(pf(p)));
+  const aprov=todos.filter(p=>["09","10"].includes(pf(p)) || (p.sessaoId===destino && !["05","06","08","11"].includes(pf(p))));
   const exec=aprov.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
   const conc=aprov.filter(p=>projetoConcluido(p));
   const perdidos=todos.filter(p=>["05","06","08","11"].includes(pf(p)));
@@ -5916,7 +5919,7 @@ function funilCaptacao(){
   return [
     {k:"estr",nome:"Em Estruturação",cor:"#5b8def",lista:estr,sub:"Status 00 a 04 · em preparação"},
     {k:"subm",nome:"Submetidos",cor:"var(--warn)",lista:subm,sub:"Status 07 · em acompanhamento"},
-    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · aprovados e contratados"},
+    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · inclui os já migrados para projetos"},
     {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,sub:"Aprovados com projeto ativo"},
     {k:"conc",nome:"Executados",cor:"var(--gold)",lista:conc,sub:"Aprovados já concluídos"},
     {k:"nsubm",nome:"Não Submetidos",cor:"#8a94a6",lista:nsubm,sub:"Status 05 e 06 · declinados ou não submetidos"},
