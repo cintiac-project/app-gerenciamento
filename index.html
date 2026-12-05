@@ -142,6 +142,9 @@
   .pn-unit{font-size:13px;font-weight:600;color:var(--ink-soft);letter-spacing:0;margin-left:6px}
   .pn-money{font-size:14px;font-weight:700;color:var(--accent);white-space:nowrap}
   .pn-grid-auto{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .pn-grid-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+  @media(max-width:1280px){.pn-grid-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:720px){.pn-grid-5{grid-template-columns:1fr}}
   .tbl-pessoas{table-layout:fixed;width:100%}
   .tbl-pessoas th,.tbl-pessoas td{vertical-align:top;overflow-wrap:anywhere}
   .tbl-pessoas td.email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
@@ -5900,8 +5903,13 @@ function ordenarCaptacao(lista){
   });
 }
 /* FUNIL DE CAPTAÇÃO — quadros-resumo no topo da sessão.
-   Considera todo projeto que nasceu na captação (tem status de captação), mesmo depois de migrar
-   para a sessão de projetos. O Total inclui os não aprovados: houve esforço hora-homem na tentativa. */
+   Considera todo projeto que nasceu na captação (tem status de captação) e os que já migraram para a
+   sessão de projetos. O Total inclui os não aprovados: houve esforço hora-homem na tentativa.
+   VALORES: na captação vale o VALOR TOTAL DO PROJETO (o que foi aprovado, seja do SENAI ou de outra ICT);
+   só "Em Execução", "Concluídos" e "Total SENAI" usam a Receita SENAI. Se o valor total ainda não foi
+   informado no projeto, usa-se a Receita SENAI como valor. */
+const valorTotalCapt=p=>(+p.valorTotalProjeto>0)?+p.valorTotalProjeto:(+p.receita||0);
+const receitaSenaiCapt=p=>+p.receita||0;
 function funilCaptacao(){
   // Projetos que já migraram para a sessão de destino (Gestão de Projetos) foram aprovados,
   // mesmo que não tenham status de captação preenchido (ex.: aprovados antes do funil existir).
@@ -5913,24 +5921,39 @@ function funilCaptacao(){
   const aprov=todos.filter(p=>["09","10"].includes(pf(p)) || (p.sessaoId===destino && !["05","06","08","11"].includes(pf(p))));
   const exec=aprov.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
   const conc=aprov.filter(p=>projetoConcluido(p));
-  const perdidos=todos.filter(p=>["05","06","08","11"].includes(pf(p)));
   const nsubm=todos.filter(p=>["05","06"].includes(pf(p)));
   const naprov=todos.filter(p=>pf(p)==="08");
+  const somaT=todos.reduce((t,p)=>t+valorTotalCapt(p),0), somaS=todos.reduce((t,p)=>t+receitaSenaiCapt(p),0);
+  const semTotal=todos.filter(p=>!(+p.valorTotalProjeto>0)).length;
   return [
-    {k:"estr",nome:"Em Estruturação",cor:"#5b8def",lista:estr,sub:"Status 00 a 04 · em preparação"},
-    {k:"subm",nome:"Submetidos",cor:"var(--warn)",lista:subm,sub:"Status 07 · em acompanhamento"},
-    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · inclui os já migrados para projetos"},
-    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,sub:"Aprovados com projeto ativo"},
-    {k:"conc",nome:"Executados",cor:"var(--gold)",lista:conc,sub:"Aprovados já concluídos"},
-    {k:"nsubm",nome:"Não Submetidos",cor:"#8a94a6",lista:nsubm,sub:"Status 05 e 06 · declinados ou não submetidos"},
-    {k:"naprov",nome:"Não Aprovados",cor:"var(--danger)",lista:naprov,sub:"Status 08 · resultado negativo do fomento"},
-    {k:"total",nome:"Total pleiteado",cor:"var(--ink-soft)",lista:todos,
-      sub:"Todos os status · inclui não submetidos e não aprovados"}
+    {k:"estr",nome:"Em Estruturação",cor:"#5b8def",lista:estr,val:valorTotalCapt,rot:"Valor total do projeto",sub:"Status 00 a 04 · em preparação"},
+    {k:"nsubm",nome:"Não Submetidos",cor:"#8a94a6",lista:nsubm,val:valorTotalCapt,rot:"Valor total do projeto",sub:"Status 05 e 06 · declinados ou não submetidos"},
+    {k:"subm",nome:"Submetidos",cor:"var(--warn)",lista:subm,val:valorTotalCapt,rot:"Valor total do projeto",sub:"Status 07 · em acompanhamento"},
+    {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,val:valorTotalCapt,rot:"Valor total do projeto",sub:"Status 09 e 10 · inclui os já migrados para projetos"},
+    {k:"naprov",nome:"Não Aprovados",cor:"var(--danger)",lista:naprov,val:valorTotalCapt,rot:"Valor total do projeto",sub:"Status 08 · resultado negativo do fomento"},
+    {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,val:receitaSenaiCapt,rot:"Receita SENAI",sub:"Aprovados com projeto ativo · Receita SENAI"},
+    {k:"conc",nome:"Concluídos",cor:"var(--gold)",lista:conc,val:receitaSenaiCapt,rot:"Receita SENAI",sub:"Aprovados já concluídos · Receita SENAI"},
+    {k:"total",nome:"Total pleiteado",cor:"var(--ink-soft)",lista:todos,val:valorTotalCapt,rot:"Valor total do projeto",
+      sub:"Valor total · todos os status, inclui não submetidos e não aprovados"},
+    {k:"senai",nome:"Total SENAI",cor:"#1f3f8f",lista:todos,val:receitaSenaiCapt,rot:"Receita SENAI",
+      sub:"Receita SENAI pleiteada · todos os status"},
+    {k:"pct",nome:"Porcentagem SENAI",cor:"var(--ok)",lista:todos,pct:true,
+      pctVal:somaT>0?somaS/somaT*100:null, tmTotal:todos.length?somaT/todos.length:0, tmSenai:todos.length?somaS/todos.length:0,
+      sub:"Parte do SENAI no valor total dos projetos"+(semTotal?" · "+semTotal+" projeto(s) sem valor total informado":"")}
   ];
 }
 function funilCaptacaoHtml(FC){
-  return `<div class="pn-grid pn-grid-auto" style="margin-bottom:14px">${FC.map(f=>{
-    const tot=f.lista.reduce((t,p)=>t+(+p.receita||0),0), n=f.lista.length;
+  const ordem=["estr","nsubm","subm","aprov","naprov","exec","conc","total","senai","pct"];
+  return `<div class="pn-grid pn-grid-5" style="margin-bottom:14px">${ordem.map(k=>FC.find(f=>f.k===k)).map(f=>{
+    if(f.pct){
+      const t=f.tmTotal, sn=f.tmSenai;
+      const tip=f.sub+" — tíquete médio por projeto: "+fmtBRL(t)+" (valor total) e "+fmtBRL(sn)+" (SENAI)";
+      return `<div class="card pn-tile" title="${esc(tip)}">
+        <div class="pn-lbl"><span class="pn-dot" style="background:${f.cor}"></span>${f.nome}</div>
+        <div class="pn-row"><span class="pn-big">${f.pctVal==null?"—":fmtNum(f.pctVal,1)+"%"}</span><span class="pn-money">tíquete ${fmtBRLResumo(sn)}</span></div>
+        <div class="pn-sub">Tíquete médio: ${fmtBRLResumo(t)} total · ${fmtBRLResumo(sn)} SENAI</div></div>`;
+    }
+    const tot=f.lista.reduce((t,p)=>t+f.val(p),0), n=f.lista.length;
     return `<div class="card pn-tile click" data-fc="${f.k}" title="${esc(f.sub)} — clique para ver o detalhamento por projeto">
       <div class="pn-lbl"><span class="pn-dot" style="background:${f.cor}"></span>${f.nome}</div>
       <div class="pn-row"><span class="pn-big">${n}<span class="pn-unit">${n===1?"projeto":"projetos"}</span></span><span class="pn-money" title="${fmtBRL(tot)}">${fmtBRLResumo(tot)}</span></div>
@@ -6026,8 +6049,8 @@ function viewPortfolio(v){
   v.querySelectorAll("[data-fc]").forEach(el=>{
     el.onclick=()=>{ const f=FC.find(x=>x.k===el.dataset.fc);
       abrirDetalheReceitaPortfolio(f.lista,"▦ "+f.nome+" — por projeto",
-        "Projetos desta etapa do funil, do maior para o menor valor pleiteado. "+(f.k==="total"?"O total inclui os projetos não aprovados, pois houve esforço hora-homem na tentativa. ":"")+"Clique num projeto para abri-lo.",
-        null,"Valor pleiteado"); };
+        "Projetos desta etapa do funil, do maior para o menor valor ("+f.rot+"). "+(f.k==="total"?"O total inclui os projetos não aprovados, pois houve esforço hora-homem na tentativa. ":"")+"Clique num projeto para abri-lo.",
+        f.val,f.rot); };
   });
   v.querySelectorAll("th[data-sort]").forEach(th=>{
     const acionar=()=>{
