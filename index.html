@@ -2310,7 +2310,7 @@ function abrirLegendaStatusCaptacao(){
 /* status de captação: texto completo com quebra de linha (cabe em coluna estreita) */
 function statusCaptacaoBadge(st){
   if(!st) st=STATUS_CAPTACAO[0];
-  const cls=STATUS_CAPTACAO_GATILHO.includes(st)?"b-ok":(STATUS_CAPTACAO_FORA_PREVISTO.includes(st)||st===STATUS_CAPTACAO[0])?"b-mute":"b-info";
+  const cls=STATUS_CAPTACAO_GATILHO.includes(st)?"b-ok":(STATUS_CAPTACAO_FORA_PREVISTO.includes(st)||st===STATUS_CAPTACAO[0])?"b-mute":String(st).startsWith("07")?"b-warn":"b-info";
   const d=descStatusCaptacao(st);
   return `<span class="badge ${cls} badge-wrap" title="${esc(st+(d?" — "+d:""))}">${esc(st)}</span>`;
 }
@@ -5911,14 +5911,18 @@ function funilCaptacao(){
   const exec=aprov.filter(p=>!projetoConcluido(p) && ["Em andamento","Em risco","Planejado"].includes(statusCalculado(p)));
   const conc=aprov.filter(p=>projetoConcluido(p));
   const perdidos=todos.filter(p=>["05","06","08","11"].includes(pf(p)));
+  const nsubm=todos.filter(p=>["05","06"].includes(pf(p)));
+  const naprov=todos.filter(p=>pf(p)==="08");
   return [
-    {k:"estr",nome:"Em Estruturação",cor:"var(--warn)",lista:estr,sub:"Status 00 a 04 · em preparação"},
-    {k:"subm",nome:"Submetidos",cor:"var(--info)",lista:subm,sub:"Status 07 · em acompanhamento"},
+    {k:"estr",nome:"Em Estruturação",cor:"#5b8def",lista:estr,sub:"Status 00 a 04 · em preparação"},
+    {k:"subm",nome:"Submetidos",cor:"var(--warn)",lista:subm,sub:"Status 07 · em acompanhamento"},
     {k:"aprov",nome:"Aprovados",cor:"var(--ok)",lista:aprov,sub:"Status 09 e 10 · aprovados e contratados"},
     {k:"exec",nome:"Em Execução",cor:"var(--accent)",lista:exec,sub:"Aprovados com projeto ativo"},
     {k:"conc",nome:"Executados",cor:"var(--gold)",lista:conc,sub:"Aprovados já concluídos"},
+    {k:"nsubm",nome:"Não Submetidos",cor:"#8a94a6",lista:nsubm,sub:"Status 05 e 06 · declinados ou não submetidos"},
+    {k:"naprov",nome:"Não Aprovados",cor:"var(--danger)",lista:naprov,sub:"Status 08 · resultado negativo do fomento"},
     {k:"total",nome:"Total pleiteado",cor:"var(--ink-soft)",lista:todos,
-      sub:"Todos os status · inclui "+perdidos.length+" não aprovado(s), declinado(s) ou não submetido(s)"}
+      sub:"Todos os status · inclui não submetidos e não aprovados"}
   ];
 }
 function funilCaptacaoHtml(FC){
