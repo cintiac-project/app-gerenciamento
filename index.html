@@ -179,7 +179,15 @@
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--fh);white-space:nowrap}
   td.nowrap,th.nowrap{white-space:nowrap}
   td.actions{text-align:right;white-space:nowrap}
-  .table-wrap{overflow-x:auto}
+  /* CABEÇALHO FLUTUANTE: o título das colunas acompanha a rolagem. Tabelas em
+     .table-wrap rolam dentro da própria caixa (altura máxima = tela), o que mantém
+     a rolagem lateral de tabelas largas (ex.: RACI); o JS ajustarCabecalhosFixos()
+     calcula o "top" de cada cabeçalho (abaixo da barra superior quando a tabela
+     rola junto com a página, e cabeçalhos com mais de uma linha). */
+  thead th{position:sticky;top:0;z-index:3;box-shadow:inset 0 -1px 0 var(--line)}
+  .table-wrap{overflow:auto;max-height:calc(100vh - 150px)}
+  .modal-body .table-wrap{overflow:visible;max-height:none}   /* dentro de janela: quem rola é a própria janela */
+  @media print{ .table-wrap{overflow:visible;max-height:none} thead th{position:static} }
 
   /* badges */
   .badge{
@@ -199,7 +207,7 @@
 
   /* progress */
   .pbar{height:7px;background:var(--line-soft);border-radius:6px;overflow:hidden;min-width:90px}
-  .pbar > div{height:100%;border-radius:6px;background:var(--accent);transition:width .3s}
+  .pbar > div{height:100%;max-width:100%;border-radius:6px;background:var(--accent);transition:width .3s}
   .pbar.warn > div{background:var(--warn)}
   .pbar.danger > div{background:var(--danger)}
   .pbar.ok > div{background:var(--ok)}
@@ -443,6 +451,12 @@
     -webkit-appearance:none;appearance:none;padding:0}
   .raci-select:disabled{cursor:default;opacity:.85;-webkit-text-fill-color:currentColor;color:inherit}
   .raci-select:focus{outline:2px solid var(--accent);outline-offset:-2px}
+  .raci-rm{display:block;margin:4px auto 0;width:18px;height:18px;line-height:16px;border-radius:50%;font-size:10px;
+    color:var(--ink-faint);border:1px solid var(--line);background:var(--surface);padding:0}
+  .raci-rm:hover{color:var(--danger);border-color:var(--danger)}
+  /* RACI larga: a coluna "Atividade" fica fixa ao rolar para os lados */
+  .raci-table th:first-child,.raci-table td:first-child{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:1px 0 0 var(--line)}
+  .raci-table thead th:first-child{z-index:4;background:#eef2fa}
 
   .mini-stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
   .mini-stat:last-child{border-bottom:none}
@@ -944,8 +958,10 @@ async function sbWrite(path, {method="POST", body, prefer="return=representation
         "SQL Editor do Supabase o arquivo sql/2026-10-27_status_captacao_11.sql do repositório. Detalhe técnico: "+txt);
     }
     if(txt.includes("atividades_projeto_nome_unq")){
-      throw new Error("Já existe uma atividade com este nome neste projeto — o banco só aceita um nome por projeto. "+
-        "Use um nome diferente (ex.: acrescente a data ou o número da rodada). [atividades_projeto_nome_unq]");
+      throw new Error("Já existe uma atividade com este nome neste projeto e o banco ainda tem a trava de nome único por projeto. "+
+        "Para permitir nomes repetidos, o administrador deve rodar no SQL Editor do Supabase: "+
+        "alter table public.atividades drop constraint if exists atividades_projeto_nome_unq; drop index if exists public.atividades_projeto_nome_unq; "+
+        "— ou use um nome diferente. [atividades_projeto_nome_unq]");
     }
     throw new Error("Falha ao salvar ("+resp.status+"): "+(txt||resp.statusText));
   }
@@ -1064,6 +1080,10 @@ const DB = {
         p.raci[r.atividadeId][r.pessoaId] = r.papel;
       });
     });
+    // Matriz RACI: lista de participantes escolhidos por projeto (coluna
+    // projetos.raci_participantes). Sem a coluna, segue funcionando em modo
+    // provisório (ver participantesRaciIds).
+    if(projetos.length) RACI_PART_OK = projetos.some(p=>Object.prototype.hasOwnProperty.call(p,"raciParticipantes"));
 
     this.data = {
       colaboradores,
@@ -1108,7 +1128,7 @@ const DB = {
         tarefas.push(sbUpsert("rubricas", this.data.rubricas.map(toSnake), {onConflict:"id"}));
       if(this.data.projetos.length)
         tarefas.push(sbUpsert("projetos", this.data.projetos.map(p=>{
-          const {stakeholders,riscos,reunioes,raci,documentos,...rest}=p;
+          const {stakeholders,riscos,reunioes,raci,documentos,raciParticipantes,...rest}=p;   // participantes da RACI: gravados à parte
           return toSnake(rest);
         }), {onConflict:"id"}));
       if(this.data.atividades.length)
@@ -2129,7 +2149,7 @@ function wireMetasMensais(v){
     catch(e){ toast("Erro ao salvar meta mensal: "+e.message); return false; }
   };
   const criarMeta=async(semNova)=>{
-    const mesNovo=/^\d{4}-\d{2}$/.test(mesSelecionadoQuadro())?mesSelecionadoQuadro():todayStr().slice(0,7);
+    const mesNovo=/^\d{4}-\d{2}$/.test(mesSelecionadoQuadro())?mesSelecionadoQuadro():mesAtualMetas();
     const novo={id:uid(), mes:mesNovo, texto:"", concluido:false, concluidoEm:null, criadoEm:todayStr()};
     if(METAS_PROJETO_OK===true) novo.projetoId=null;
     if(PAINEL_MIGRACAO_OK===true){
@@ -2545,7 +2565,9 @@ function progressoProjeto(pid){
   // atividades canceladas não contam no andamento físico
   const ats=DB.data.atividades.filter(a=>a.projetoId===pid && a.status!=="Cancelada");
   if(!ats.length) return 0;
-  return Math.round(ats.reduce((s,a)=>s+(+a.progresso||0),0)/ats.length);
+  // atividade com horas acima do previsto pode passar de 100%, mas no progresso
+  // do PROJETO cada uma conta no máximo 100%
+  return Math.round(ats.reduce((s,a)=>s+Math.min(100,+a.progresso||0),0)/ats.length);
 }
 function margemProjeto(p){
   const receita=+p.receita||0;
@@ -2858,7 +2880,7 @@ function abrirDetalheAlertasPrazo(lista){
   <div class="overlay"><div class="modal wide" style="max-width:1000px">
     <div class="modal-head"><h3>Alertas de prazos</h3></div>
     <div class="modal-body">
-      <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Clique no nome para abrir a atividade no cronograma do projeto.</div>
+      <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Clique no nome para abrir a atividade e ajustá-la.</div>
       <div style="max-height:60vh;overflow:auto"><table style="width:100%;font-size:12.5px;border-collapse:collapse">
         <thead><tr style="text-align:left;color:var(--ink-faint);position:sticky;top:0;background:#eef3fb"><th style="padding:6px 8px">Situação</th><th style="padding:6px 8px">Projeto</th><th style="padding:6px 8px">Atividade</th><th style="padding:6px 8px">Responsável</th></tr></thead>
         <tbody>${grupo("Vencidos",venc)}${grupo("Vencem nesta semana",prox)}${lista.length?"":`<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--ink-faint)">Nenhum alerta de prazo. 🎉</td></tr>`}</tbody>
@@ -2867,7 +2889,7 @@ function abrirDetalheAlertasPrazo(lista){
     <div class="modal-foot"><button class="btn" id="al-fechar">Fechar</button></div>
   </div></div>`;
   $("#al-fechar").onclick=closeModal;
-  document.querySelectorAll("#modal-root [data-al-ativ]").forEach(x=>{ x.onclick=e=>{ e.preventDefault(); const id=x.dataset.alAtiv; closeModal(); irParaAtividade(id); }; });
+  document.querySelectorAll("#modal-root [data-al-ativ]").forEach(x=>{ x.onclick=e=>{ e.preventDefault(); const id=x.dataset.alAtiv; closeModal(); abrirAtividadeParaAjuste(id,{semPredecessoras:true}); }; });
   document.querySelectorAll("#modal-root [data-al-fin]").forEach(x=>{ x.onclick=e=>{ e.preventDefault(); const pid=x.dataset.alFin; closeModal();
     const pj=getProjeto(pid); if(!pj) return; ST.view="projeto"; ST.projetoId=pid; ST.projTab="financeiro"; ST.sessaoAtiva=pj.sessaoId||ST.sessaoAtiva; render(); }; });
 }
@@ -2917,7 +2939,7 @@ function abrirDetalheOcupacao(colabId,semanaIni,tipo){
   </div></div>`;
   $("#oc-fechar").onclick=closeModal;
   document.querySelectorAll("#modal-root [data-ir-ativ-m]").forEach(a=>{
-    a.onclick=e=>{ e.preventDefault(); const id=a.dataset.irAtivM; closeModal(); irParaAtividade(id); };
+    a.onclick=e=>{ e.preventDefault(); const id=a.dataset.irAtivM; closeModal(); abrirAtividadeParaAjuste(id,{semPredecessoras:true}); };
   });
 }
 /* Faixas da ocupação semanal, em % da carga semanal da pessoa (padrão 40 h):
@@ -2958,9 +2980,9 @@ function ocupacaoSemanalHtml(semanaIni){
     const fora=p.porAtividade.filter(x=>x.foraSprint).sort((a,b)=>b.horas-a.horas);
     const tip=([...naCarga.filter(x=>!ehOutro(x)).map(linhaAtiv),...linhaOutros(naCarga)].join("\n")||"Sem horas previstas")
       +(fora.length?"\n\nATRASADAS FORA DA SPRINT (não somadas na carga):\n"+[...fora.filter(x=>!ehOutro(x)).map(linhaAtiv),...linhaOutros(fora)].join("\n"):"");
-    // versão clicável (cada atividade abre no cronograma do projeto) + de onde vem a fatia da semana
+    // versão clicável (cada atividade abre a janela de ajuste) + de onde vem a fatia da semana
     const nota=x=>(x.diasTot>0&&x.diasNa<x.diasTot)?` <span style="color:var(--ink-faint)">— ${x.diasNa} de ${x.diasTot} dias úteis de ${fmtNum(x.restante,1)} h restantes</span>`:"";
-    const linhaAtivHtml=x=>`<div>• <a href="#" data-ir-ativ="${esc(x.atividadeId)}" title="Abrir esta atividade no cronograma do projeto" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeAtividade(x.atividadeId))}</a> (${esc((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))}): ${fmtNum(x.horas,1)} h${dtHtml(x)}${x.atrasada?" — atrasada":""}${nota(x)}</div>`;
+    const linhaAtivHtml=x=>`<div>• <a href="#" data-ir-ativ="${esc(x.atividadeId)}" title="Abrir esta atividade para ajuste" style="color:var(--accent);text-decoration:underline;text-underline-offset:2px">${esc(nomeAtividade(x.atividadeId))}</a> (${esc((getProjeto(x.projetoId)||{}).codigo||nomeProjeto(x.projetoId))}): ${fmtNum(x.horas,1)} h${dtHtml(x)}${x.atrasada?" — atrasada":""}${nota(x)}</div>`;
     const linhasOutrosHtml=lst=>linhaOutros(lst).map(t=>`<div>${esc(t)}</div>`).join("");
     const tipHtml=([...naCarga.filter(x=>!ehOutro(x)).map(linhaAtivHtml),linhasOutrosHtml(naCarga)].join("")||"Sem horas previstas")
       +(fora.length?`<div style="margin-top:6px;font-weight:600">ATRASADAS FORA DA SPRINT (não somadas na carga):</div>`+[...fora.filter(x=>!ehOutro(x)).map(linhaAtivHtml),linhasOutrosHtml(fora)].join(""):"");
@@ -3011,7 +3033,7 @@ function ocupacaoSemanalHtml(semanaIni){
 }
 
 /* alertas: retorna lista de {tipo,secao,sev,titulo,desc,dias}
-   secao: "vencidos" | "sprint" | "reunioes" | "duplicidades" (usado pelo Painel Geral) */
+   secao: "vencidos" | "sprint" | "reunioes" (usado pelo Painel Geral) */
 function calcularAlertas(){
   const hoje=todayStr(); const out=[];
   const diasAteFimSemana=limitesSemanaCorrente().diasAteFim;
@@ -3103,42 +3125,17 @@ function calcularAlertas(){
         desc:`${rotuloProjeto(p)}${parts?" · Participantes: "+parts:""}`,
         descHtml:`${rotuloProjetoHtml(p)}${parts?" · Participantes: "+esc(parts):""}`,
         meta:`${quando}${r.hora?" às "+r.hora:""}`,
-        responsavel:null, projetoId:p.id, reuniaoId:r.id});
+        responsavel:null, projetoId:p.id, reuniaoId:r.id, hora:r.hora||""});
     });
   });
-  // atividades duplicadas: mesmo nome (ignorando acentos/maiúsculas) repetido
-  // no cronograma de um mesmo projeto ou em mais de um projeto — geralmente
-  // sinal de cadastro em duplicidade. A sessão Rotinas fica de fora dessa
-  // checagem: nela é normal e esperado repetir nomes de atividade entre
-  // diferentes rotinas/projetos (ex.: "Reunião semanal" em vários rotineiros).
-  const gruposDuplicados={};
-  DB.data.atividades.forEach(a=>{
-    if(a.duplicataIgnorada) return;
-    const proj=getProjeto(a.projetoId);
-    if(!proj || proj.sessaoId==="rotinas" || proj.sessaoId==="articulacao") return;
-    const chave=normTxt(a.nome);
-    if(!chave) return;
-    (gruposDuplicados[chave]=gruposDuplicados[chave]||[]).push(a);
-  });
-  Object.values(gruposDuplicados).forEach(grupo=>{
-    if(grupo.length<2) return;
-    grupo.forEach(a=>{
-      const outras=grupo.filter(x=>x.id!==a.id);
-      const noMesmoProjeto=outras.filter(x=>x.projetoId===a.projetoId).length;
-      const outrosProjetosNomes=[...new Set(outras.filter(x=>x.projetoId!==a.projetoId).map(x=>nomeProjetoCod(x.projetoId)))];
-      const partes=[];
-      if(noMesmoProjeto) partes.push(`${noMesmoProjeto} vez(es) no mesmo cronograma`);
-      if(outrosProjetosNomes.length) partes.push("em: "+outrosProjetosNomes.join(", "));
-      const proj=getProjeto(a.projetoId);
-      const resp=nomesResponsaveisAtividade(a,proj).join(", ");
-      out.push({tipo:"duplicada",secao:"duplicidades",sev:"warn",dias:9999, // não é baseado em prazo; sempre aparece por último
-        rotulo:"Atividade duplicada", titulo:`Atividade duplicada: ${a.nome}`,
-        desc:`${nomeProjetoCod(a.projetoId)} · também aparece ${partes.join(" · ")}`,
-        descHtml:`${rotuloProjetoHtml(proj)} · também aparece ${esc(partes.join(" · "))}`,
-        responsavel:resp, projetoId:a.projetoId, atividadeId:a.id});
-    });
-  });
-  return out.sort((a,b)=>a.dias-b.dias);
+  // (o alerta de "atividades duplicadas" foi retirado: agora é permitido ter
+  // atividades com o mesmo nome, inclusive no mesmo cronograma)
+  // ORDEM POR DATA: "dias" é a distância até a data do item (prazo, data do
+  // lançamento ou da reunião), então ordenar por ele = ordem cronológica
+  // (mais antiga → mais recente). Empates: horário da reunião e depois o nome.
+  return out.sort((a,b)=>(a.dias-b.dias)
+    ||String(a.hora||"").localeCompare(String(b.hora||""))
+    ||String(a.titulo||"").localeCompare(String(b.titulo||""),"pt-BR"));
 }
 
 /* ============================================================
@@ -3479,7 +3476,7 @@ const ST = {
   search:{},
   painelAlertaProjeto:"",   // filtro de projeto dos Alertas de prazo (Painel Geral)
   painelAlertaPortfolio:"", // filtro de portfólio (sessão) dos Alertas de prazo (Painel Geral)
-  sprintSlide:0,            // página atual do carrossel da SPRINT (Painel Geral)
+  carSlide:{},              // página atual de cada carrossel do Painel Geral (sprint, vencidos, reuniões, concluídas)
   horasSlide:0,             // slide atual do carrossel dos Dashboards de horas (Painel Geral)
   sprintSemanaOffset:0,     // semana do gráfico de ocupação do SPRINT (0 = corrente, -1 anterior, +1 próxima)
   painelAlertaResp:"",      // filtro de responsável dos Alertas de prazo (Painel Geral)
@@ -3857,10 +3854,13 @@ function render(){
   // Guarda o quanto cada um estava rolado agora, e restaura depois de
   // recriá-los.
   const scrollsInternosAntes={};
-  ["nav","alertas-scroll-box-vencidos","alertas-scroll-box-sprint","alertas-scroll-box-reunioes","alertas-scroll-box-duplicidades"].forEach(id=>{
+  ["nav","alertas-scroll-box-vencidos","alertas-scroll-box-sprint","alertas-scroll-box-reunioes","alertas-scroll-box-concluidas"].forEach(id=>{
     const el=document.getElementById(id);
     if(el && el.scrollTop>0) scrollsInternosAntes[id]=el.scrollTop;
   });
+  // tabelas com rolagem própria (.table-wrap, cabeçalho flutuante): guarda a
+  // posição de cada uma para restaurar depois de recriar a tela
+  const scrollsTabelasAntes=[...document.querySelectorAll("#view .table-wrap")].map(el=>[el.scrollTop,el.scrollLeft]);
   if(document.activeElement && document.activeElement!==document.body && document.activeElement.blur){
     document.activeElement.blur();
   }
@@ -3920,9 +3920,45 @@ function render(){
       const el=document.getElementById(id);
       if(el) el.scrollTop=scrollsInternosAntes[id];
     });
+    document.querySelectorAll("#view .table-wrap").forEach((el,i)=>{
+      const sv=scrollsTabelasAntes[i]; if(sv){ el.scrollTop=sv[0]; el.scrollLeft=sv[1]; }
+    });
   }
   if(QUADRO.aberto) renderQuadroPopup();   // mantém o quadro (pop-up) em dia após qualquer alteração
 }
+
+/* CABEÇALHOS FLUTUANTES (ver CSS "thead th"): define o "top" de cada linha de
+   cabeçalho. Se a tabela está dentro de uma caixa com rolagem própria
+   (.table-wrap, janelas, listas com altura máxima) o cabeçalho gruda no topo
+   dessa caixa; se rola junto com a página, gruda logo abaixo da barra superior. */
+function ajustarCabecalhosFixos(){
+  const tb=document.querySelector(".topbar");
+  const topoPagina=(tb && getComputedStyle(tb).position==="sticky") ? tb.offsetHeight : 0;
+  document.querySelectorAll("thead").forEach(thead=>{
+    const tabela=thead.parentElement; if(!tabela || !tabela.offsetParent) return;
+    let base=topoPagina, el=tabela.parentElement;
+    while(el && el!==document.body && el!==document.documentElement){
+      const cs=getComputedStyle(el);
+      if(/(auto|scroll|hidden)/.test(cs.overflowY+" "+cs.overflowX)){ base=0; break; }
+      el=el.parentElement;
+    }
+    let off=base;
+    [...thead.rows].forEach(tr=>{
+      [...tr.cells].forEach(cel=>{ const v=off+"px"; if(cel.style.top!==v) cel.style.top=v; });
+      off+=tr.offsetHeight;
+    });
+  });
+}
+(function(){
+  let pend=false;
+  const agendar=()=>{ if(pend) return; pend=true; requestAnimationFrame(()=>{ pend=false; try{ ajustarCabecalhosFixos(); }catch(e){} }); };
+  const iniciar=()=>{
+    new MutationObserver(agendar).observe(document.body,{childList:true,subtree:true});
+    window.addEventListener("resize",agendar);
+    agendar();
+  };
+  if(document.body) iniciar(); else document.addEventListener("DOMContentLoaded",iniciar);
+})();
 
 function renderUserWidget(){
   const w=$("#user-widget");
@@ -3946,8 +3982,7 @@ function renderUserWidget(){
    BUSCA GLOBAL DE ATIVIDADES (barra superior, atalho "/")
    Digite uma ou mais palavras (sem se preocupar com acentos ou
    maiúsculas): acha pelo nome da atividade, projeto (código ou nome)
-   e responsáveis. Ao escolher, abre o Cronograma Físico do projeto,
-   rola até a atividade e a destaca.
+   e responsáveis. Ao escolher, abre direto a janela de ajuste da atividade.
    ============================================================ */
 /* SITUAÇÃO AUTOMÁTICA PELA APROPRIAÇÃO DE HORAS (formulário da atividade)
    - começou a lançar horas executadas e estava "Não iniciada" → "Em andamento";
@@ -3973,6 +4008,15 @@ function statusEfetivoAtividade(a){
   const prog=+a.progresso||0;
   const atrasada=a.status!=="Cancelada" && a.dataFimPrev && daysBetween(todayStr(),a.dataFimPrev)<0 && prog<100;
   return atrasada ? "Atrasada" : (a.status||"Não iniciada");
+}
+/* Abre direto a janela "Editar atividade" para ajuste (em vez de levar ao
+   cronograma do projeto). Quem não pode editar vê a atividade em modo leitura
+   (regra do próprio formAtividade). opts.semPredecessoras: esconde o campo
+   "Depende de" quando a janela abre pelo Painel Geral. */
+function abrirAtividadeParaAjuste(id,opts){
+  const a=getAtividade(id); if(!a) return;
+  if(!getProjeto(a.projetoId)){ toast("Você não tem acesso ao projeto desta atividade."); return; }
+  formAtividade(a.projetoId, a, opts||{});
 }
 function irParaAtividade(id){
   const a=getAtividade(id); if(!a) return;
@@ -4041,7 +4085,7 @@ function iniciarBuscaGlobal(){
       </div>`).join("")+(achados.length>itens.length?`<div class="gs-more">Mostrando ${itens.length} de ${achados.length} — refine a busca com mais palavras.</div>`:"");
     box.style.display="block"; marcar(0);
   }
-  const abrir=id=>{ fechar(); inp.blur(); irParaAtividade(id); };
+  const abrir=id=>{ fechar(); inp.blur(); abrirAtividadeParaAjuste(id); };   // abre direto a janela de ajuste
   inp.addEventListener("input",buscar);
   inp.addEventListener("focus",()=>{ if(inp.value.trim()) buscar(); });
   inp.addEventListener("keydown",e=>{
@@ -4270,7 +4314,7 @@ async function verificarMetaResponsavel(){
 function colabsParaMci(){
   return getInternos().slice().sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"pt-BR"));
 }
-function mesSelecionadoQuadro(){ return (QUADRO.vista==="quadro" ? null : QUADRO.mes) || todayStr().slice(0,7); }
+function mesSelecionadoQuadro(){ return (QUADRO.vista==="quadro" ? null : QUADRO.mes) || mesAtualMetas(); }
 
 /* ---- coluna 1: MCI ---- */
 function mciColunaHtml(){
@@ -4298,8 +4342,29 @@ function mciColunaHtml(){
 }
 
 /* ---- Metas Mensais: cartão, semana corrente (quadro) e visão completa ---- */
-/* semana do mês em blocos de 7 dias (dias 1-7 = semana 1 … 29-31 = semana 5); dá para trocar no seletor */
-function semanaAtualDoMes(){ return Math.min(5,Math.ceil(+todayStr().slice(8,10)/7)); }
+/* SEMANA DO MÊS (Metas Mensais) — semanas de segunda a domingo, iguais às da SPRINT.
+   A semana 1 de um mês é a que contém o dia 1º, mesmo que ele não caia numa
+   segunda-feira (ex.: dez/2026 começa numa terça → semana 1 = 30/11 a 06/12).
+   Exceção: se o dia 1º cair na sexta, no sábado (ou no domingo — último dia da
+   semana), esses dias ficam na última semana do mês anterior e a semana 1
+   começa na segunda-feira seguinte. Para tirar o domingo da exceção, remova o 0
+   da lista abaixo. */
+const DIAS_1O_FORA_DA_SEMANA1=[5,6,0];   // 5=sexta, 6=sábado, 0=domingo
+function segundaDaSemana(data){ const dow=new Date(data+"T00:00:00").getDay(); return addDays(data,-(dow===0?6:dow-1)); }
+function inicioSemana1DoMes(ym){
+  const d1=ym+"-01", dow=new Date(d1+"T00:00:00").getDay(), seg=segundaDaSemana(d1);
+  return DIAS_1O_FORA_DA_SEMANA1.includes(dow) ? addDays(seg,7) : seg;
+}
+/* {mes:"AAAA-MM", semana:1..5} da semana (seg–dom) que contém a data */
+function semanaDoMes(data){
+  const seg=segundaDaSemana(data), ymSeg=seg.slice(0,7), ymDom=addDays(seg,6).slice(0,7);
+  if(ymDom!==ymSeg && inicioSemana1DoMes(ymDom)===seg) return {mes:ymDom, semana:1};
+  return {mes:ymSeg, semana:Math.min(5,Math.floor(daysBetween(inicioSemana1DoMes(ymSeg),seg)/7)+1)};
+}
+function semanaAtualDoMes(){ return semanaDoMes(todayStr()).semana; }
+/* mês "corrente" das Metas Mensais: o mês a que pertence a semana de hoje
+   (ex.: sexta 01/01/2027 ainda conta como semana 5 de dez/2026) */
+function mesAtualMetas(){ return semanaDoMes(todayStr()).mes; }
 function metaCartaoHtml(m,rank){
   const gestor=isGestor(), extras=PAINEL_MIGRACAO_OK===true, comProjeto=METAS_PROJETO_OK===true;
   if(!gestor) return `<div class="mm-row qd-card">
@@ -4348,7 +4413,7 @@ function avisosMetasHtml(){
 function metasSemanaColunaHtml(){
   const gestor=isGestor(), extras=PAINEL_MIGRACAO_OK===true;
   const todas=metasMensaisAtivas(), rank=new Map(todas.map((m,i)=>[m.id,i+1]));
-  const mes=todayStr().slice(0,7), atual=semanaAtualDoMes(), sem=QUADRO.sem||atual;
+  const mes=mesAtualMetas(), atual=semanaAtualDoMes(), sem=QUADRO.sem||atual;
   const itens=todas.filter(m=>m.mes===mes && (!extras || +m.semana===sem));
   const seletor=extras?`<select id="qd-sem" title="Semana do mês exibida">
       ${[1,2,3,4,5].map(n=>`<option value="${n}" ${sem===n?"selected":""}>Semana ${n}${n===atual?" (atual)":""}</option>`).join("")}</select>`:"";
@@ -4369,7 +4434,7 @@ function metasColunaHtml(){
   const todas=metasMensaisAtivas(), hist=metasMensaisHistorico();
   const rank=new Map(todas.map((m,i)=>[m.id,i+1]));
   const mesSel=mesSelecionadoQuadro();
-  const meses=[...new Set(todas.map(m=>m.mes).filter(Boolean).concat([todayStr().slice(0,7)]))].sort();
+  const meses=[...new Set(todas.map(m=>m.mes).filter(Boolean).concat([mesAtualMetas()]))].sort();
   const temSemMes=todas.some(m=>!m.mes);
   const visiveis=todas.filter(m=>mesSel==="todos"?true:mesSel==="sem"?!m.mes:m.mes===mesSel);
   const seletorMes=`<select id="qd-mes" title="Mês das metas exibidas">
@@ -4468,7 +4533,7 @@ function renderQuadroPopup(){
 /* ---- resumo no Painel Geral ---- */
 function mciMdsPainelHtml(){
   const mcis=mciAtivas(), metas=metasMensaisAtivas(), mds=mdsAtivas();
-  const mesAtual=todayStr().slice(0,7);
+  const mesAtual=mesAtualMetas(), semAtual=semanaAtualDoMes();
   const metasMes=metas.filter(m=>m.mes===mesAtual);
   const doSem=n=>metasMes.filter(m=>+m.semana===n);
   const semSem=metasMes.filter(m=>!(+m.semana>=1&&+m.semana<=5));
@@ -4485,7 +4550,7 @@ function mciMdsPainelHtml(){
     <div class="card-pad"><div class="qd-resumo">
       <div class="qd-mini" data-vista="quadro"><h4>🎯 MCI</h4><div class="n">${mcis.length}</div>${lista(mcis,m=>esc(m.texto||"(sem descrição)"))}</div>
       <div class="qd-mini" data-vista="metas"><h4>🗓️ Metas do mês (${esc(fmtMesAno(mesAtual))})</h4><div class="n">${metasMes.length}</div>
-        <div class="qd-semchips">${[1,2,3,4,5].map(n=>`<span class="qd-chip" title="${dica("Semana "+n,doSem(n))}">S${n}: ${doSem(n).length}</span>`).join("")}${semSem.length?`<span class="qd-chip" style="background:var(--line-soft);color:var(--ink-soft)" title="${dica("Sem semana definida",semSem)}">s/ semana: ${semSem.length}</span>`:""}</div>
+        <div class="qd-semchips">${[1,2,3,4,5].map(n=>`<span class="qd-chip" title="${dica("Semana "+n+(n===semAtual?" (atual)":""),doSem(n))}" ${n===semAtual?'style="outline:2px solid var(--accent);font-weight:700"':""}>S${n}${n===semAtual?" (atual)":""}: ${doSem(n).length}</span>`).join("")}${semSem.length?`<span class="qd-chip" style="background:var(--line-soft);color:var(--ink-soft)" title="${dica("Sem semana definida",semSem)}">s/ semana: ${semSem.length}</span>`:""}</div>
         <div class="hint" style="margin-top:8px">Passe o cursor sobre a semana para ver as metas.</div></div>
       <div class="qd-mini" data-vista="quadro"><h4>📍 MDS</h4><div class="n">${mds.length}</div>${lista(mds,m=>{ const at=m.atividadeId?getAtividade(m.atividadeId):null; return esc(at?at.nome:(m.texto||"(sem descrição)")); })}</div>
     </div></div>
@@ -4939,45 +5004,47 @@ function viewPainel(v){
       </div>
     </div>`;
 
-  // ---- Sessões do painel de alertas (ordem: vencidos → sprint → reuniões → duplicidades)
+  // ---- Quadros do Painel Geral (ordem na tela: Busca → SPRINT: Daily →
+  //      SPRINT: Alertas de prazos vencidos → Reuniões → SPRINT REVIEW)
   const sem=limitesSemanaCorrente();
   const dosec=k=>alertasFiltrados.filter(a=>a.secao===k);
-  const secVencidos=dosec("vencidos");
+  const secVencidos=dosec("vencidos");      // já vêm em ordem de data (calcularAlertas)
   const secSprint=dosec("sprint");
   const secReunioes=dosec("reunioes");
-  const secDup=dosec("duplicidades");
-  const reuProx=secReunioes.filter(a=>a.dias>=0).sort((a,b)=>a.dias-b.dias);
-  const reuAberto=secReunioes.filter(a=>a.dias<0).sort((a,b)=>b.dias-a.dias);
+  const reuAberto=secReunioes.filter(a=>a.dias<0);   // mais antiga → mais recente
+  const reuProx=secReunioes.filter(a=>a.dias>=0);    // mais próxima → mais distante
   const vazioHtml=msg=>`<div class="empty" style="padding:26px"><span class="ic">✓</span><p>${msg}</p></div>`;
   const subTitulo=t=>`<div style="font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-faint);margin:6px 2px 8px">${t}</div>`;
-  // CARROSSEL da SPRINT: em vez de uma barra de rolagem, as atividades ficam em
-  // páginas (SPRINT_POR_PAGINA por vez) com setas ◀ ▶ para navegar.
-  const SPRINT_POR_PAGINA=3;
-  const sprintCarrosselHtml=lista=>{
-    const rows=lista.map(alertaRowHtml);
-    const n=Math.ceil(rows.length/SPRINT_POR_PAGINA);
-    if(n<=1) return rows.join("");
-    const slides=Array.from({length:n},(_,i)=>`<div class="sp-car-slide" ${i===0?"":"hidden"}>${rows.slice(i*SPRINT_POR_PAGINA,(i+1)*SPRINT_POR_PAGINA).join("")}</div>`).join("");
+  // CARROSSEL (SPRINT: Daily, Alertas de prazos vencidos, Reuniões e SPRINT REVIEW):
+  // em vez de uma barra de rolagem, os itens ficam em páginas (CAR_POR_PAGINA
+  // por vez) com setas ◀ ▶, bolinhas e deslize no celular. "grupo" (opcional)
+  // vira um subtítulo no começo de cada página em que o grupo aparece.
+  const CAR_POR_PAGINA=3;
+  const carrosselHtml=(id,itens,rotulo)=>{
+    const pagina=lst=>{ let g=null; return lst.map(it=>{ const t=(it.grupo&&it.grupo!==g)?subTitulo(it.grupo):""; g=it.grupo||null; return t+it.html; }).join(""); };
+    const n=Math.ceil(itens.length/CAR_POR_PAGINA);
+    if(n<=1) return pagina(itens);
+    const slides=Array.from({length:n},(_,i)=>`<div class="sp-car-slide" ${i===0?"":"hidden"}>${pagina(itens.slice(i*CAR_POR_PAGINA,(i+1)*CAR_POR_PAGINA))}</div>`).join("");
     const dots=Array.from({length:n},(_,i)=>`<button type="button" class="sp-car-dot ${i===0?"on":""}" title="Página ${i+1}" aria-label="Ir para a página ${i+1}"></button>`).join("");
-    return `<div class="sp-car" id="sprint-car" data-total="${rows.length}" data-por="${SPRINT_POR_PAGINA}">
+    return `<div class="sp-car pn-car" id="car-${id}" data-car="${id}" data-total="${itens.length}" data-por="${CAR_POR_PAGINA}" data-rotulo="${esc(rotulo)}">
       <button type="button" class="sp-car-arrow prev" title="Anteriores" aria-label="Página anterior">◀</button>
       <div class="sp-car-slides">${slides}</div>
-      <button type="button" class="sp-car-arrow next" title="Próximas" aria-label="Próxima página">▶</button>
+      <button type="button" class="sp-car-arrow next" title="Próximos" aria-label="Próxima página">▶</button>
       <div class="sp-car-foot"><span class="sp-car-info"></span><span class="sp-car-dots">${dots}</span></div>
     </div>`;
   };
+  const itensDe=(lst,grupo)=>lst.map(a=>({html:alertaRowHtml(a),grupo}));
   const secaoCard=(id,titulo,hint,qtd,sev,corpo,extra="")=>`
     <div class="card" style="margin-bottom:18px">
       <div class="card-head" style="flex-wrap:wrap;gap:10px">
         <h3>${titulo} <span class="badge ${qtd?sev:"b-ok"}" style="margin-left:6px">${qtd}</span></h3>
         <span class="hint">${hint}</span>
       </div>
-      <div class="card-pad" id="alertas-scroll-box-${id}" style="${(qtd>5&&id!=="sprint")?"max-height:440px;overflow-y:auto":""}">${corpo}</div>
+      <div class="card-pad" id="alertas-scroll-box-${id}">${corpo}</div>
       ${extra}
     </div>`;
   const reunioesCorpo=secReunioes.length
-    ? (reuProx.length? subTitulo("Próximas reuniões (até 7 dias)")+reuProx.map(alertaRowHtml).join("") : "")
-      +(reuAberto.length? subTitulo("Reuniões em aberto (já realizadas, sem OK)")+reuAberto.map(alertaRowHtml).join("") : "")
+    ? carrosselHtml("reunioes",[...itensDe(reuAberto,"Reuniões em aberto (já realizadas, sem OK)"),...itensDe(reuProx,"Próximas reuniões (até 7 dias)")],"reunião(ões)")
     : vazioHtml(alertas.some(a=>a.secao==="reunioes")?"Nenhuma reunião para o filtro selecionado.":"Nenhuma reunião próxima ou em aberto.");
   // ---- Tarefas concluídas na semana corrente (término real dentro da semana)
   const concluidasSemana=DB.data.atividades.filter(a=>{
@@ -4989,8 +5056,8 @@ function viewPainel(v){
       if(ST.painelAlertaProjeto && a.projetoId!==ST.painelAlertaProjeto) return false;
       if(ST.painelAlertaResp && ST.painelAlertaResp!==SEM_RESP && !nomesResponsaveisAtividade(a,pj).includes(ST.painelAlertaResp)) return false;
       return true;
-    }).sort((a,b)=>(b.dataFimReal||"").localeCompare(a.dataFimReal||"")||(a.nome||"").localeCompare(b.nome||"","pt-BR"));
-  const concluidasHtml=concluidasSemana.length?concluidasSemana.map(a=>{
+    }).sort((a,b)=>(a.dataFimReal||"").localeCompare(b.dataFimReal||"")||(a.nome||"").localeCompare(b.nome||"","pt-BR"));   // ordem de data: mais antiga → mais recente
+  const concluidasHtml=concluidasSemana.length?carrosselHtml("concluidas",concluidasSemana.map(a=>{
       const pj=getProjeto(a.projetoId), resp=nomesResponsaveisAtividade(a,pj).join(", ");
       const hExec=(Array.isArray(a.estimativasPessoas)?a.estimativasPessoas:[]).reduce((t,x)=>t+(parseFloat(x.horasExecutadas)||0),0);
       return `<div class="alert-row"><div class="ab" style="background:var(--ok)"></div>
@@ -4998,7 +5065,7 @@ function viewPainel(v){
           <div class="t"><a href="#" data-ir-ativ="${a.id}" style="color:inherit;text-decoration:underline;text-underline-offset:2px">${esc(a.nome)}</a></div>
           <div class="d"><span class="proj-chip">${rotuloProjetoHtml(pj)}</span></div>
           ${resp?`<div class="alert-resp"><span class="rl">Responsável:</span> <b>${esc(resp)}</b></div>`:""}</div>
-        <span class="badge b-ok">Concluída</span></div>`; }).join("")
+        <span class="badge b-ok">Concluída</span></div>`; }).map(html=>({html})),"tarefa(s)")
     : vazioHtml("Nenhuma tarefa concluída nesta semana ainda.");
   const semOcupIni=addDays(sem.ini,7*(ST.sprintSemanaOffset||0));
   const sprintOcupHtml=!veOcupacao()?"":`
@@ -5020,29 +5087,28 @@ function viewPainel(v){
   const alertasSecoesHtml=`
     <div class="card" style="margin-bottom:18px">
       <div class="card-head" style="flex-wrap:wrap;gap:10px">
-        <h3>⚠ Central de alertas</h3>
+        <h3>🔎 Busca</h3>
         <div style="display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;min-width:0;box-sizing:border-box">
-          <span class="hint">${alertasFiltrados.length} de ${alertas.length} alerta(s)</span>
+          <span class="hint">${alertasFiltrados.length} de ${alertas.length} alerta(s) · os filtros valem para os quadros de SPRINT, reuniões e SPRINT REVIEW abaixo</span>
           ${alertasFiltroHtml}
         </div>
       </div>
     </div>
-    ${secaoCard("vencidos","Alertas de prazos vencidos","atividades e lançamentos financeiros com prazo anterior a hoje",secVencidos.length,"b-danger",
-      secVencidos.length? secVencidos.map(alertaRowHtml).join("") : vazioHtml(alertas.some(a=>a.secao==="vencidos")?"Nenhum alerta para o filtro selecionado.":"Nenhum prazo vencido. 🎉"))}
-    ${secaoCard("concluidas","Tarefas concluídas na semana","atividades concluídas de "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),concluidasSemana.length,"b-ok",concluidasHtml)}
-    ${secaoCard("sprint","SPRINT","vencem (ou venceram) na semana corrente · "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),secSprint.length,"b-warn",
-      secSprint.length? sprintCarrosselHtml(secSprint) : vazioHtml(alertas.some(a=>a.secao==="sprint")?"Nenhum alerta para o filtro selecionado.":"Nada vence no restante desta semana."),sprintOcupHtml)}
-    ${secaoCard("reunioes","Próximas reuniões / reuniões em aberto","reuniões dos próximos 7 dias e as já realizadas que ainda não receberam OK",secReunioes.length,"b-info",reunioesCorpo)}
-    ${(ehPerfilColaborador()||!alertas.some(a=>a.secao==="duplicidades"))?"":secaoCard("duplicidades","Duplicidades","atividades com o mesmo nome em um ou mais cronogramas",secDup.length,"b-warn",
-      secDup.length? secDup.map(alertaRowHtml).join("") : vazioHtml(alertas.some(a=>a.secao==="duplicidades")?"Nenhum alerta para o filtro selecionado.":"Nenhuma duplicidade encontrada."))}
+    ${secaoCard("sprint","SPRINT: Daily","vencem (ou venceram) na semana corrente · "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim),secSprint.length,"b-warn",
+      secSprint.length? carrosselHtml("sprint",itensDe(secSprint),"atividade(s)") : vazioHtml(alertas.some(a=>a.secao==="sprint")?"Nenhum alerta para o filtro selecionado.":"Nada vence no restante desta semana."),sprintOcupHtml)}
+    ${secaoCard("vencidos","SPRINT: Alertas de prazos vencidos","atividades e lançamentos financeiros com prazo anterior a hoje · do mais antigo para o mais recente",secVencidos.length,"b-danger",
+      secVencidos.length? carrosselHtml("vencidos",itensDe(secVencidos),"alerta(s)") : vazioHtml(alertas.some(a=>a.secao==="vencidos")?"Nenhum alerta para o filtro selecionado.":"Nenhum prazo vencido. 🎉"))}
+    ${secaoCard("reunioes","Próximas reuniões / reuniões em aberto","em ordem de data: as já realizadas que ainda não receberam OK e as dos próximos 7 dias",secReunioes.length,"b-info",reunioesCorpo)}
+    ${secaoCard("concluidas","SPRINT REVIEW: Tarefas concluídas na semana","atividades concluídas de "+fmtDate(sem.ini)+" a "+fmtDate(sem.fim)+" · em ordem de data",concluidasSemana.length,"b-ok",concluidasHtml)}
   `;
 
   v.innerHTML=`
   ${kpis}
   <div style="height:18px"></div>
-  ${alertasSecoesHtml}
 
   ${veQuadrosEstrategicos()?mciMdsPainelHtml():""}
+
+  ${alertasSecoesHtml}
 
   <div class="toolbar">
     <span class="section-title" style="margin:0">${ehPerfilColaborador()?"Minhas horas":"Dashboards de horas"}</span>
@@ -5109,34 +5175,37 @@ function viewPainel(v){
   if(podeCriarProjeto()) setTopAction(`<button class="btn">+ Novo projeto</button>`,()=>formProjeto());
   if(veQuadrosEstrategicos()) wireQuadroResumo(v);
   $("#btn-origem-horas").onclick=()=>abrirOrigemHoras();
-  $("#painel-alerta-port").onchange=e=>{ ST.painelAlertaPortfolio=e.target.value; ST.painelAlertaProjeto=""; ST.sprintSlide=0; render(); };
-  $("#painel-alerta-proj").onchange=e=>{ ST.painelAlertaProjeto=e.target.value; ST.sprintSlide=0; render(); };
-  $("#painel-alerta-resp").onchange=e=>{ ST.painelAlertaResp=e.target.value; ST.sprintSlide=0; render(); };
-  // CARROSSEL da SPRINT: setas / bolinhas trocam a página sem recarregar a tela
-  (function(){
-    const car=$("#sprint-car"); if(!car) return;
-    const slides=[...car.querySelectorAll(".sp-car-slide")], n=slides.length;
+  $("#painel-alerta-port").onchange=e=>{ ST.painelAlertaPortfolio=e.target.value; ST.painelAlertaProjeto=""; ST.carSlide={}; render(); };
+  $("#painel-alerta-proj").onchange=e=>{ ST.painelAlertaProjeto=e.target.value; ST.carSlide={}; render(); };
+  $("#painel-alerta-resp").onchange=e=>{ ST.painelAlertaResp=e.target.value; ST.carSlide={}; render(); };
+  // CARROSSÉIS dos quadros (SPRINT: Daily, vencidos, reuniões, SPRINT REVIEW):
+  // setas / bolinhas trocam a página sem recarregar a tela; a página de cada
+  // quadro fica guardada em ST.carSlide para sobreviver a um render().
+  ST.carSlide=ST.carSlide||{};
+  v.querySelectorAll(".pn-car").forEach(car=>{
+    const id=car.dataset.car;
+    const slides=[...car.querySelector(".sp-car-slides").children], n=slides.length;
     const prev=car.querySelector(".sp-car-arrow.prev"), next=car.querySelector(".sp-car-arrow.next");
     const info=car.querySelector(".sp-car-info"), dots=[...car.querySelectorAll(".sp-car-dot")];
-    const total=+car.dataset.total||0, porPag=+car.dataset.por||1;
+    const total=+car.dataset.total||0, porPag=+car.dataset.por||1, rotulo=car.dataset.rotulo||"item(ns)";
     function ir(i){
-      i=Math.max(0,Math.min(n-1,i)); ST.sprintSlide=i;
+      i=Math.max(0,Math.min(n-1,i)); ST.carSlide[id]=i;
       slides.forEach((el,k)=>{ el.hidden=(k!==i); });
       dots.forEach((d,k)=>d.classList.toggle("on",k===i));
       prev.disabled=(i===0); next.disabled=(i===n-1);
       const a=i*porPag+1, b=Math.min(total,(i+1)*porPag);
-      info.textContent=`${a}–${b} de ${total} atividade(s) · página ${i+1} de ${n}`;
+      info.textContent=`${a}–${b} de ${total} ${rotulo} · página ${i+1} de ${n}`;
     }
-    prev.onclick=()=>ir((ST.sprintSlide||0)-1);
-    next.onclick=()=>ir((ST.sprintSlide||0)+1);
+    prev.onclick=()=>ir((ST.carSlide[id]||0)-1);
+    next.onclick=()=>ir((ST.carSlide[id]||0)+1);
     dots.forEach((d,k)=>d.onclick=()=>ir(k));
     // deslizar com o dedo (celular)
     let x0=null;
     car.addEventListener("touchstart",e=>{ x0=e.touches[0].clientX; },{passive:true});
     car.addEventListener("touchend",e=>{ if(x0==null) return; const dx=e.changedTouches[0].clientX-x0; x0=null;
-      if(Math.abs(dx)>60) ir((ST.sprintSlide||0)+(dx<0?1:-1)); });
-    ir(Math.min(ST.sprintSlide||0,n-1));
-  })();
+      if(Math.abs(dx)>60) ir((ST.carSlide[id]||0)+(dx<0?1:-1)); });
+    ir(Math.min(ST.carSlide[id]||0,n-1));
+  });
   // CARROSSEL DOS DASHBOARDS DE HORAS: setas, abas, bolinhas e deslize (celular)
   (function(){
     const car=$("#horas-car"); if(!car) return;
@@ -5184,7 +5253,7 @@ function viewPainel(v){
     };
   });
   v.querySelectorAll("[data-ir-ativ]").forEach(a=>{
-    a.onclick=e=>{ e.preventDefault(); irParaAtividade(a.dataset.irAtiv); };
+    a.onclick=e=>{ e.preventDefault(); abrirAtividadeParaAjuste(a.dataset.irAtiv,{semPredecessoras:true}); };
   });
   v.querySelectorAll("[data-ocup]").forEach(el=>{
     const abrir=()=>abrirDetalheOcupacao(el.dataset.ocupColab,el.dataset.ocupSemana,el.dataset.ocup);
@@ -5477,7 +5546,7 @@ async function salvarConclusaoAtividade(a,novasEstimativas,dataInicioReal,dataFi
     // visível comparando previsto × real. Só aplica no objeto em memória
     // depois que o servidor confirmar (evita a tela mostrar "concluída" sem ter salvado).
     const prevFim=editaAtividadeCompleta()?(a.dataFimPrev||dataFimReal||todayStr()):(a.dataFimPrev||null);
-    const patch={status:"Concluída",progresso:100,
+    const patch={status:"Concluída",progresso:Math.max(100,+a.progresso||0),   // mantém o % se já passou de 100
       dataInicioReal:dataInicioReal||null,dataFimReal:dataFimReal||null,
       inicioRealMesmo:!!dataInicioReal && dataInicioReal===a.dataInicioPrev,
       fimRealMesmo:!!dataFimReal && dataFimReal===prevFim};
@@ -6617,7 +6686,7 @@ function ganttHtml(p,ats){
       // marcos ganham cor dourada (mesma do selo "🚩 Marco" na tabela) para
       // se destacarem na linha do tempo como pontos críticos do projeto.
       bar=`<div class="gantt-bar${a.marco?" marco":""}" style="left:${left}%;width:${w}%" title="${esc(tituloBar)}">
-        <div style="width:${+a.progresso||0}%"></div></div>`;
+        <div style="width:${Math.min(100,+a.progresso||0)}%"></div></div>`;
     }
     rows+=`<div class="gantt-row"><div class="gantt-name" title="${esc(a.nome)}">${a.marco?"🚩 ":""}${esc(a.nome)}</div>
       <div class="gantt-track">${bar}</div></div>`;
@@ -7242,47 +7311,130 @@ function nomeParaRaci(co,p){
   const stk=(p.stakeholders||[]).find(s=>s.classificacao==="Primário" && s.colaboradorVinculadoId===co.id);
   return stk ? stk.nome : co.nome;
 }
+/* PARTICIPANTES DA MATRIZ RACI
+   A matriz não puxa mais toda a equipe interna: cada projeto tem a sua lista de
+   participantes (colunas), montada com "+ Adicionar participante". Quem já tem
+   algum papel (R/A/C/I) no projeto entra sempre na lista, para nada sumir.
+   Gravação: coluna projetos.raci_participantes (jsonb). Sem essa coluna no banco,
+   as inclusões valem só até recarregar a página (a não ser que a pessoa receba
+   um papel) e o Gestor vê o SQL para criá-la. */
+var RACI_PART_OK=null;            // null = não verificado · true = coluna existe · false = não existe
+var RACI_PART_SESSAO={};          // modo provisório (sem a coluna): {projetoId:[ids]}
+const SQL_RACI_PARTICIPANTES="alter table public.projetos add column if not exists raci_participantes jsonb;";
+function participantesRaciSalvos(p){
+  const l=RACI_PART_OK===true ? p.raciParticipantes : RACI_PART_SESSAO[p.id];
+  return Array.isArray(l)?l.map(String):[];
+}
+function participantesRaciIds(p){
+  const ids=new Set(participantesRaciSalvos(p));
+  Object.values(p.raci||{}).forEach(m=>Object.keys(m||{}).forEach(id=>ids.add(String(id))));
+  return [...ids];
+}
+async function salvarParticipantesRaci(p,ids){
+  ids=[...new Set(ids.map(String))];
+  if(RACI_PART_OK===true){
+    await sbUpdate("projetos", p.id, {raci_participantes:ids});
+    p.raciParticipantes=ids;
+  } else RACI_PART_SESSAO[p.id]=ids;
+}
 function projRaci(c,p){
   const ats=DB.data.atividades.filter(a=>a.projetoId===p.id)
     .sort((a,b)=>(a.dataInicioPrev||"").localeCompare(b.dataInicioPrev||""));
-  // ordena: internos primeiro (globais), depois só os parceiros vinculados a ESTE projeto
-  const colabs=[...getInternos(),...getParceirosDoProjeto(p)];
+  const podeEd=podeEditarDados();
+  // quem PODE participar: internos primeiro, depois só os parceiros vinculados a ESTE projeto
+  const elegiveis=[...getInternos(),...getParceirosDoProjeto(p)];
   p.raci=p.raci||{};
-  if(!ats.length||!colabs.length){
+  const partIds=participantesRaciIds(p);
+  const colabs=elegiveis.filter(co=>partIds.includes(String(co.id)));
+  // participante que saiu da lista de elegíveis (ex.: parceiro desvinculado) continua aparecendo
+  partIds.forEach(id=>{ if(!colabs.some(co=>String(co.id)===id)){ const co=DB.data.colaboradores.find(x=>String(x.id)===id); if(co) colabs.push(co); } });
+  const disponiveis=elegiveis.filter(co=>!partIds.includes(String(co.id)));
+  if(!ats.length||(!elegiveis.length&&!colabs.length)){
     c.innerHTML=`<div class="help-banner"><span>ℹ️</span><span>A matriz RACI cruza <b>atividades</b> com <b>pessoas</b> (colaboradores internos e parceiros externos vinculados a este projeto). Cadastre ao menos uma atividade (aba Cronograma) e uma pessoa vinculada a este projeto (menu Equipe ou aba Stakeholders) para montá-la.</span></div>
     <div class="card"><div class="empty"><span class="ic">▦</span><h3>Matriz indisponível</h3>
-      <p>${!ats.length?"Faltam atividades no cronograma. ":""}${!colabs.length?"Falta cadastrar pessoas vinculadas a este projeto (parceiros: marque este projeto no cadastro, ou registre-o como stakeholder Primário).":""}</p></div></div>`;
+      <p>${!ats.length?"Faltam atividades no cronograma. ":""}${!elegiveis.length?"Falta cadastrar pessoas vinculadas a este projeto (parceiros: marque este projeto no cadastro, ou registre-o como stakeholder Primário).":""}</p></div></div>`;
     return;
   }
-  let head=`<th style="min-width:180px">Atividade</th>`;
-  colabs.forEach(co=>{
-    const isP=co.tipo==="parceiro";
-    const nomeExibido=nomeParaRaci(co,p);
-    head+=`<th style="text-align:center;font-size:10px;${isP?"background:#fff6e0":""}" title="${esc(nomeExibido)}${isP?" (parceiro externo)":""}">${esc(nomeExibido.split(" ")[0])}${isP?'<div style="font-size:9px;color:#9a5b00;font-weight:700;margin-top:2px">PARCEIRO</div>':""}</th>`;
-  });
-  let body="";
-  ats.forEach(a=>{
-    let tds=`<td style="font-weight:600;font-size:12.5px">${esc(a.nome)}</td>`;
-    colabs.forEach(co=>{
-      const val=(p.raci[a.id]&&p.raci[a.id][co.id])||"";
-      const opcoesSelect=["","R","A","C","I"].map(o=>
-        `<option value="${o}" ${o===val?"selected":""}>${o||"—"}</option>`).join("");
-      tds+=`<td class="raci-cell ${val?"raci-"+val:""}" style="padding:0">
-        <select class="raci-select" data-ra="${a.id}" data-rc="${co.id}" ${podeEditarDados()?"":"disabled"}>${opcoesSelect}</select>
-      </td>`;
-    });
-    body+=`<tr>${tds}</tr>`;
-  });
-  c.innerHTML=`
-  <div class="help-banner"><span>ℹ️</span><span>${podeEditarDados()?"Escolha o papel na lista suspensa de cada célula: <b>R</b> Responsável (executa), <b>A</b> Autoridade (aprova), <b>C</b> Consultado, <b>I</b> Informado, ou deixe em branco.":"Visualização da matriz RACI deste projeto."} Parceiros externos aparecem destacados.</span></div>
-  <div class="card table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
-  <div class="legend" style="margin-top:14px">
-    <div class="it"><span class="sw raci-R" style="border-radius:3px"></span>R — Responsável</div>
-    <div class="it"><span class="sw raci-A" style="border-radius:3px"></span>A — Autoridade/Aprovador</div>
-    <div class="it"><span class="sw raci-C" style="border-radius:3px"></span>C — Consultado</div>
-    <div class="it"><span class="sw raci-I" style="border-radius:3px"></span>I — Informado</div>
+  const avisoSql=(RACI_PART_OK===false && isGestor())?`<details class="form-err" style="display:block;margin-bottom:12px">
+    <summary style="cursor:pointer;font-weight:600">⚙️ Falta uma migração no Supabase para gravar os participantes da Matriz RACI — clique para ver o SQL</summary>
+    <div style="margin-top:6px">Sem ela, quem você adicionar fica na matriz só até recarregar a página (a menos que receba um papel R, A, C ou I). Rode uma vez no SQL Editor do Supabase e recarregue a página:</div>
+    <code style="user-select:all;white-space:pre-wrap;display:block;margin-top:6px;font-size:11.5px">${esc(SQL_RACI_PARTICIPANTES)}</code></details>`:"";
+  const barra=`<div class="card card-pad" style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <b style="font-size:13.5px">👥 Participantes da matriz (${colabs.length})</b>
+    ${podeEd?(disponiveis.length?`<select class="select" id="raci-add-sel" style="max-width:320px">
+        <option value="">— Escolher pessoa —</option>
+        ${disponiveis.map(co=>`<option value="${esc(co.id)}">${esc(nomeParaRaci(co,p))}${co.tipo==="parceiro"?" (parceiro)":""}</option>`).join("")}
+      </select>
+      <button class="btn sm" id="raci-add-btn">+ Adicionar participante</button>
+      <button class="btn ghost sm" id="raci-add-todos" title="Adiciona todas as pessoas que ainda não estão na matriz">Adicionar todos</button>`
+      :`<span class="hint">Todas as pessoas vinculadas ao projeto já estão na matriz.</span>`):""}
+    <span class="hint" style="flex-basis:100%">Só quem está nesta lista aparece como coluna da matriz.${podeEd?" Para tirar alguém, use o ✕ no cabeçalho da coluna.":""}</span>
   </div>`;
-  if(!podeEditarDados()) return; // o perfil Colaborador visualiza a matriz, mas não edita
+  if(!colabs.length){
+    c.innerHTML=`${avisoSql}${barra}
+    <div class="card"><div class="empty"><span class="ic">👥</span><h3>Nenhum participante na matriz</h3>
+      <p>${podeEd?"Adicione acima as pessoas que participam deste projeto para montar a Matriz RACI.":"Ainda não foram adicionados participantes nesta matriz."}</p></div></div>`;
+  } else {
+    let head=`<th style="min-width:180px">Atividade</th>`;
+    colabs.forEach(co=>{
+      const isP=co.tipo==="parceiro";
+      const nomeExibido=nomeParaRaci(co,p);
+      head+=`<th style="text-align:center;font-size:10px;${isP?"background:#fff6e0":""}" title="${esc(nomeExibido)}${isP?" (parceiro externo)":""}">${esc(nomeExibido.split(" ")[0])}${isP?'<div style="font-size:9px;color:#9a5b00;font-weight:700;margin-top:2px">PARCEIRO</div>':""}${podeEd?`<button type="button" class="raci-rm" data-raci-rm="${esc(co.id)}" title="Remover ${esc(nomeExibido)} da matriz" aria-label="Remover ${esc(nomeExibido)} da matriz">✕</button>`:""}</th>`;
+    });
+    let body="";
+    ats.forEach(a=>{
+      let tds=`<td style="font-weight:600;font-size:12.5px">${esc(a.nome)}</td>`;
+      colabs.forEach(co=>{
+        const val=(p.raci[a.id]&&p.raci[a.id][co.id])||"";
+        const opcoesSelect=["","R","A","C","I"].map(o=>
+          `<option value="${o}" ${o===val?"selected":""}>${o||"—"}</option>`).join("");
+        tds+=`<td class="raci-cell ${val?"raci-"+val:""}" style="padding:0">
+          <select class="raci-select" data-ra="${a.id}" data-rc="${co.id}" ${podeEd?"":"disabled"}>${opcoesSelect}</select>
+        </td>`;
+      });
+      body+=`<tr>${tds}</tr>`;
+    });
+    c.innerHTML=`
+    <div class="help-banner"><span>ℹ️</span><span>${podeEd?"Escolha o papel na lista suspensa de cada célula: <b>R</b> Responsável (executa), <b>A</b> Autoridade (aprova), <b>C</b> Consultado, <b>I</b> Informado, ou deixe em branco.":"Visualização da matriz RACI deste projeto."} Parceiros externos aparecem destacados.</span></div>
+    ${avisoSql}${barra}
+    <div class="card table-wrap"><table class="raci-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    <div class="legend" style="margin-top:14px">
+      <div class="it"><span class="sw raci-R" style="border-radius:3px"></span>R — Responsável</div>
+      <div class="it"><span class="sw raci-A" style="border-radius:3px"></span>A — Autoridade/Aprovador</div>
+      <div class="it"><span class="sw raci-C" style="border-radius:3px"></span>C — Consultado</div>
+      <div class="it"><span class="sw raci-I" style="border-radius:3px"></span>I — Informado</div>
+    </div>`;
+  }
+  if(!podeEd) return; // o perfil Colaborador visualiza a matriz, mas não edita
+  const adicionar=async ids=>{
+    if(!ids.length) return;
+    try{ await salvarParticipantesRaci(p,[...participantesRaciIds(p),...ids]); }
+    catch(e){ toast("Não foi possível adicionar à matriz: "+(e.message||e)); }
+    projRaci(c,p);
+  };
+  const btnAdd=c.querySelector("#raci-add-btn");
+  if(btnAdd) btnAdd.onclick=()=>{ const v=c.querySelector("#raci-add-sel").value; if(!v){ toast("Escolha a pessoa que vai participar da matriz."); return; } adicionar([v]); };
+  const btnTodos=c.querySelector("#raci-add-todos");
+  if(btnTodos) btnTodos.onclick=()=>adicionar(disponiveis.map(co=>String(co.id)));
+  c.querySelectorAll("[data-raci-rm]").forEach(b=>{
+    b.onclick=e=>{
+      e.stopPropagation();
+      const cid=String(b.dataset.raciRm);
+      const co=colabs.find(x=>String(x.id)===cid);
+      const nome=co?nomeParaRaci(co,p):"esta pessoa";
+      const comPapel=Object.keys(p.raci).filter(aid=>p.raci[aid]&&p.raci[aid][cid]);
+      const remover=async()=>{
+        try{
+          for(const aid of comPapel){ await DB.salvarRaciCelula(p.id,aid,cid,""); delete p.raci[aid][cid]; }
+          await salvarParticipantesRaci(p,participantesRaciSalvos(p).filter(x=>x!==cid));
+        }catch(err){ toast("Não foi possível remover da matriz: "+(err.message||err)); }
+        projRaci(c,p);
+      };
+      if(comPapel.length) confirmar("Remover "+nome+" da Matriz RACI?",
+        `${nome} tem papel em ${comPapel.length} atividade(s) deste projeto. Ao remover, esses papéis (R, A, C, I) são apagados.`,remover);
+      else remover();
+    };
+  });
   c.querySelectorAll(".raci-select").forEach(sel=>{
     sel.onchange=async()=>{
       const aid=sel.dataset.ra, cid=sel.dataset.rc;
@@ -9639,7 +9791,7 @@ async function exportarCronogramaExcel(p,ats,totalProjeto){
     const tr=4+Object.keys(cont).length;
     rs.getCell(tr,1).value="Total"; rs.getCell(tr,2).value=ats.length;
     [1,2,3].forEach(c=>{ rs.getCell(tr,c).font={name:fT,size:10,bold:true,color:{argb:COR.navy}}; });
-    const pm=Math.round(ats.reduce((s,a)=>s+(+a.progresso||0),0)/ats.length);
+    const pm=Math.round(ats.reduce((s,a)=>s+Math.min(100,+a.progresso||0),0)/ats.length);
     rs.getCell(tr+2,1).value="Progresso médio"; rs.getCell(tr+2,2).value=pm/100; rs.getCell(tr+2,2).numFmt="0%";
     [1,2].forEach(c=>{ rs.getCell(tr+2,c).font={name:fT,size:10,bold:true,color:{argb:COR.verde}}; });
     const buf=await wb.xlsx.writeBuffer();
@@ -10989,7 +11141,7 @@ function formAtividade(projetoId,a,opts){
         options:STATUS_ATIV.map(s=>({value:s,label:s})),
         help:"Marcar como \"Concluída\" preenche automaticamente 100% em % Concluído. Ao lançar horas executadas, passa sozinha para \"Em andamento\"; se alguma hora for lançada com data depois do Término previsto, vira \"Atrasada\"."},
       {key:"progresso",label:"% Concluído",type:"number",min:0,
-        help:"Valor de 0 a 100. Preenchido automaticamente pelas horas executadas ÷ previstas (você pode ajustar à mão).",placeholder:"0"},
+        help:"Preenchido automaticamente pelas horas executadas ÷ previstas (você pode ajustar à mão). Pode passar de 100% quando as horas executadas superam as previstas.",placeholder:"0"},
       ...((a&&a.notasProgresso&&String(a.notasProgresso).trim())?[{key:"notasProgresso",label:"Anotações anteriores (texto único)",type:"textarea",full:true,
         help:"Texto das anotações feitas antes do quadro por colaborador. Apague o que já não precisar; as novas anotações ficam no quadro de cada colaborador, em \"Horas previstas por colaborador\"."}]:[]),
       {key:"estimativasPessoas",label:"Horas previstas por colaborador (estimativa de esforço)",
@@ -11008,7 +11160,8 @@ function formAtividade(projetoId,a,opts){
         } : null}
     ], modo, edit),
     // % Concluído acompanha as horas: soma executada ÷ soma prevista de todos os
-    // colaboradores, atualizada a cada digitação/clique em OK (limitada a 100%).
+    // colaboradores, atualizada a cada digitação/clique em OK. Pode passar de
+    // 100% quando a execução consome mais horas que as previstas.
     // Só calcula quando há horas previstas e ao menos uma executada informada;
     // o campo continua editável à mão (o próximo ajuste de horas recalcula).
     onEstimativasChange:(vv,gridEl)=>{
@@ -11017,7 +11170,7 @@ function formAtividade(projetoId,a,opts){
       const algumaExec=lista.some(x=>x.horasExecutadas!==""&&x.horasExecutadas!=null);
       if(prev>0 && algumaExec){
         const exec=lista.reduce((t,x)=>t+(parseFloat(x.horasExecutadas)||0),0);
-        const pct=Math.max(0,Math.min(100,Math.round(exec/prev*100)));
+        const pct=Math.max(0,Math.round(exec/prev*100));   // sem teto: pode extravasar 100%
         vv.progresso=pct;
         const inp=gridEl.querySelector('[data-k="progresso"]');
         if(inp) inp.value=pct;
@@ -11028,8 +11181,8 @@ function formAtividade(projetoId,a,opts){
     onFieldChange:(vv,key,gridEl)=>{
       if(key==="status"){
         situacaoBase=vv.status||"Não iniciada";   // escolha manual da pessoa
-        if(vv.status==="Concluída"){
-          vv.progresso=100;
+        if(vv.status==="Concluída" && !((parseFloat(vv.progresso)||0)>=100)){
+          vv.progresso=100;   // se já estava acima de 100% (horas a mais), mantém
           const inp=gridEl.querySelector('[data-k="progresso"]');
           if(inp) inp.value=100;
         }
@@ -11062,11 +11215,9 @@ function formAtividade(projetoId,a,opts){
         }
       }
       v.status=situacaoPelasHoras(v);
-      // o banco aceita só UM nome de atividade por projeto: avisa antes de tentar gravar
-      const nomeNovo=String(v.nome||"").trim();
-      const colide=DB.data.atividades.find(x=>x.projetoId===projetoId && (!a||x.id!==a.id) && String(x.nome||"").trim()===nomeNovo);
-      if(colide){ const eDup=new Error(`Já existe uma atividade chamada "${nomeNovo}" neste projeto — o banco só aceita um nome por projeto. `+
-        `Use um nome diferente (ex.: "${nomeNovo} – 2" ou com a data/rodada) ou edite a atividade que já existe.`); eDup.validacao=true; throw eDup; }
+      // nomes repetidos agora são permitidos (inclusive no mesmo cronograma); se o
+      // banco ainda tiver a trava atividades_projeto_nome_unq, a mensagem de erro
+      // do sbWrite explica o SQL para retirá-la.
       v.marco=semMarco?!!(a&&a.marco):!!v.marco;
       if(semCat && !v.categoriaId){
         // sem classificação no formulário: usa a categoria "C. Articulação Institucional" (se existir)
@@ -11081,7 +11232,7 @@ function formAtividade(projetoId,a,opts){
       // recálculo em cascata do cronograma deve ser oferecido (só quando o
       // valor é novo/mudou nesta gravação — não a cada simples reabertura).
       const inicioRealAntes=edit?(a.dataInicioReal||null):null;
-      v.progresso=Math.max(0,Math.min(100,parseFloat(v.progresso)||0));
+      v.progresso=Math.max(0,parseFloat(v.progresso)||0);   // sem teto de 100%
       // filtra linhas incompletas e normaliza os números
       v.estimativasPessoas=(Array.isArray(v.estimativasPessoas)?v.estimativasPessoas:[])
         .filter(x=>x.colaboradorId && parseFloat(x.horas)>0)
@@ -11102,7 +11253,7 @@ function formAtividade(projetoId,a,opts){
       if(usaCampoResp) v.responsaveisIds=Array.isArray(v.responsaveisIds)?v.responsaveisIds:[];
       else delete v.responsaveisIds; // sem o campo no formulário: não mexe no valor antigo
       v.predecessorasIds=Array.isArray(v.predecessorasIds)?v.predecessorasIds:[];
-      if(v.status==="Concluída") v.progresso=100;
+      if(v.status==="Concluída") v.progresso=Math.max(100,v.progresso);   // concluída: no mínimo 100% (pode ficar acima)
       else if(v.progresso>=100) v.status="Concluída";
       // REGRA: não deixa concluir sem Início real, Término real e as horas
       // executadas de cada colaborador listado (ver erroConclusaoAtividade).
