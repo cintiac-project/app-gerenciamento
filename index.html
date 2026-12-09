@@ -622,6 +622,11 @@
   .qd-resp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--ink-soft)}
   .qd-resp select{flex:1 1 160px;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:12.5px;background:#fff}
   .qd-resp select.vazio{border-style:dashed;color:var(--ink-faint)}
+  /* cartão da meta: nada passa da largura da coluna (o nome do responsável é cortado com "…") */
+  .qd-meta-bot>*{min-width:0;max-width:100%}
+  .qd-meta-bot .qd-resp{width:100%}
+  .qd-meta-bot .qd-resp select{width:100%;max-width:100%;text-overflow:ellipsis}
+  .qd-card{min-width:0}
   .qd-semanas{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(215px,1fr);gap:10px;align-items:stretch;min-height:100%}
   .qd-sem{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:10px;background:#f6f8fd}
   .qd-sem-h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--accent);color:#fff;border-radius:9px 9px 0 0;font-family:var(--fh);font-size:12.5px}
@@ -4435,6 +4440,8 @@ function mciColunaHtml(){
 /* BACKLOG: só no Backlog (meta sem semana) o texto pode ser escrito/editado; ao ir
    para uma semana (arrastando ou pelo seletor) o texto fica fixo. Para corrigir,
    arraste a meta de volta para o Backlog. */
+/* prioridade exibida sob a alça ⠿ = posição da meta DENTRO da coluna (Backlog ou semana) */
+function rankColuna(itens){ return new Map(itens.map((m,i)=>[m.id,i+1])); }
 function metaTextoBloqueado(m){ return PAINEL_MIGRACAO_OK===true && +m.semana>=1 && +m.semana<=5; }
 /* SEMANA DO MÊS (Metas Mensais) — semanas de segunda a domingo, iguais às da SPRINT.
    A semana 1 de um mês é a que contém o dia 1º, mesmo que ele não caia numa
@@ -4472,12 +4479,10 @@ function metaCartaoHtml(m,rank){
         title="Prioridade ${rank.get(m.id)} — arraste para mudar a ordem dentro da lista (ou use as setas ↑ ↓ com o foco aqui)"><span class="gr">⠿</span><span class="rk">${rank.get(m.id)}º</span></button>`:""}
       <input type="checkbox" class="mm-check" data-id="${m.id}" title="Marcar como concluída (vai para o histórico)" style="margin-top:8px;width:16px;height:16px;flex-shrink:0">
       <textarea class="mm-meta auto-altura" data-id="${m.id}" rows="1" placeholder="Descreva a meta…" ${metaTextoBloqueado(m)?'readonly title="Texto fixo: a meta já foi para uma semana. Para editar, arraste-a de volta para o Backlog."':""}>${esc(m.texto||"")}</textarea>
-      <button class="btn-icon del mm-rm" data-id="${m.id}" title="Excluir meta" style="flex-shrink:0">✕</button>
+      <button class="btn-icon del mm-rm" data-id="${m.id}" title="Excluir esta meta (de vez, sem ir para o histórico)" aria-label="Excluir meta" style="flex-shrink:0">🗑</button>
     </div>
     <div class="qd-meta-bot">
       <input type="month" class="mm-mes" data-id="${m.id}" value="${esc(m.mes||"")}" title="Mês da meta">
-      ${extras?`<select class="mm-sem" data-id="${m.id}" title="Mover para outra semana do mês">
-        <option value="">Backlog</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${+m.semana===n?"selected":""}>Semana ${n}</option>`).join("")}</select>`:""}
       ${META_RESP_OK===true?`<label class="qd-resp" style="flex:1 1 100%;margin-top:0"><span>👤 Responsável</span>
         <select class="mm-resp ${m.responsavelId?"":"vazio"}" data-id="${m.id}" title="Escolha quem é o responsável por esta meta">
           <option value="">— Selecionar responsável —</option>
@@ -4516,7 +4521,7 @@ function metasSemanaColunaHtml(){
       ${seletor}
       ${gestor&&METAS_MENSAIS_OK?`<button class="btn sm mm-add-sem" data-sem="" ${extras?'data-abrir-metas="1"':""} title="${extras?"Escrever uma nova meta no Backlog (abre a visão completa)":"Adicionar meta"}">+ Meta</button>`:""}</div>
     <div class="qd-scroll">${avisosMetasHtml()}
-      <div class="mm-lista" data-sem="${extras?sem:""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rank)).join(""):`<div class="empty" style="padding:20px 10px"><span class="ic">🗓️</span><p>Nenhuma meta ${extras?"para a semana "+sem:"neste mês"}.</p></div>`}</div></div>
+      <div class="mm-lista" data-sem="${extras?sem:""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rankColuna(itens))).join(""):`<div class="empty" style="padding:20px 10px"><span class="ic">🗓️</span><p>Nenhuma meta ${extras?"para a semana "+sem:"neste mês"}.</p></div>`}</div></div>
     <div class="qd-foot"><button class="btn ghost sm" id="qd-metas-full" title="Abre as Metas Mensais com todas as semanas, responsáveis e TAGs">🗓️ Ver Metas Mensais completas</button>
       <button class="btn ghost sm" id="mm-hist">🕘 Histórico</button></div>
   </section>`;
@@ -4542,7 +4547,7 @@ function metasColunaHtml(){
       <div class="qd-sem-h"><b>${titulo}${n&&n===semAtualQd?" (atual)":""}</b><span class="qd-cnt">${itens.length}</span>
         ${gestor&&METAS_MENSAIS_OK&&(backlog||!extras)?`<button class="btn sm mm-add-sem" data-sem="" title="Escrever uma nova meta no Backlog">+</button>`:""}</div>
       ${backlog&&gestor?`<div class="qd-backlog-dica">Escreva as metas aqui e arraste ⠿ para a semana. Na semana, o texto fica fixo.</div>`:""}
-      <div class="mm-lista qd-sem-b" data-sem="${n||""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rank)).join(""):`<div class="hint qd-vazio">${backlog?"Backlog vazio":"Sem metas"}${gestor&&extras?(backlog?"":" — arraste do Backlog"):""}</div>`}</div>
+      <div class="mm-lista qd-sem-b" data-sem="${n||""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rankColuna(itens))).join(""):`<div class="hint qd-vazio">${backlog?"Backlog vazio":"Sem metas"}${gestor&&extras?(backlog?"":" — arraste do Backlog"):""}</div>`}</div>
     </div>`; };
   let colunas;
   if(extras){
@@ -7540,6 +7545,32 @@ function viewAgenda(v){
     el.addEventListener("dragstart",e=>{ arrasto=info; e.dataTransfer.effectAllowed=efeito; try{ e.dataTransfer.setData("text/plain",info.tipo+":"+info.id); }catch(_){} el.classList.add("ag-arrastando"); });
     el.addEventListener("dragend",()=>{ arrasto=null; el.classList.remove("ag-arrastando"); v.querySelectorAll(".ag-over").forEach(x=>x.classList.remove("ag-over")); });
   };
+  // ROLAGEM AUTOMÁTICA durante o arraste: encostando o cursor na borda de cima
+  // (logo abaixo da barra superior) ou de baixo da tela, a página rola sozinha;
+  // dentro da grade, perto do topo/fim dela, a própria grade rola. Assim dá para
+  // levar uma atividade do fim do quadro de baixo até qualquer horário.
+  // (um laço por quadro de animação continua rolando enquanto o cursor fica parado
+  // na borda; para sozinho ao soltar ou cancelar o arraste)
+  if(window.__agAutoRolar) document.removeEventListener("dragover",window.__agAutoRolar);
+  let cursorY=null, cursorX=null, laco=null;
+  const rolarPasso=()=>{
+    if(!arrasto || cursorY==null || !v.isConnected){ laco=null; return; }
+    const tb=document.querySelector(".topbar");
+    const topo=(tb?tb.getBoundingClientRect().bottom:0)+80, base=window.innerHeight-80, y=cursorY;
+    if(y<topo) window.scrollBy(0,-Math.min(24,4+Math.ceil((topo-y)/6)));
+    else if(y>base) window.scrollBy(0,Math.min(24,4+Math.ceil((y-base)/6)));
+    const w=v.querySelector(".ag-wrap");
+    if(w){ const r=w.getBoundingClientRect();
+      if(cursorX>r.left && cursorX<r.right && y>r.top && y<r.bottom){
+        if(y<r.top+70) w.scrollTop-=10; else if(y>r.bottom-50) w.scrollTop+=10; } }
+    laco=requestAnimationFrame(rolarPasso);
+  };
+  window.__agAutoRolar=e=>{
+    if(!arrasto || !v.isConnected) return;
+    cursorY=e.clientY; cursorX=e.clientX;
+    if(!laco) laco=requestAnimationFrame(rolarPasso);
+  };
+  document.addEventListener("dragover",window.__agAutoRolar);
   v.querySelectorAll("[data-arrasta-ativ]").forEach(el=>iniciar(el,{tipo:"ativ",id:el.dataset.arrastaAtiv},"copy"));
   v.querySelectorAll("[data-arrasta-bloco]").forEach(el=>iniciar(el,{tipo:"bloco",id:el.dataset.arrastaBloco},"move"));
   v.querySelectorAll(".ag-grid td.ag-cel").forEach(td=>{
