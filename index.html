@@ -394,6 +394,34 @@
     background:var(--surface);border:1px solid var(--line);color:var(--ink-faint);display:none}
   .ag-atv:hover .ag-x,.ag-x:focus{display:block}
   .ag-x:hover{color:var(--danger);border-color:var(--danger)}
+  .ag-rep{position:absolute;top:5px;width:18px;height:18px;line-height:16px;border-radius:50%;font-size:11px;padding:0;
+    background:var(--surface);border:1px solid var(--line);color:var(--ink-faint);display:none;z-index:1}
+  .ag-rot .ag-rep{right:3px}
+  .ag-atv .ag-rep{right:24px}
+  .ag-cel:hover .ag-rep,.ag-cel:focus-within .ag-rep,.ag-rep:focus,.ag-rep.on{display:block}
+  .ag-rep.on{background:#8a5cc2;border-color:#8a5cc2;color:#fff}
+  .ag-rep:hover{border-color:var(--accent);color:var(--accent)} .ag-rep.on:hover{color:#fff;filter:brightness(1.1)}
+  .ag-rep-mark{position:absolute;right:6px;top:6px;font-size:10px;color:#a48cc6;pointer-events:auto}
+  .ag-atv .ag-rep-mark{right:27px}
+  .ag-rot .ag-inp{padding-right:24px}
+  .ag-rc-alvo{background:#f4f6fb;border:1px solid var(--line-soft);border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+  .ag-rc-alvo span{color:var(--ink-soft);font-size:12px}
+  .box-serie{background:#f1eaf9;border:1px solid #d9c8ef;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:12.5px}
+  .ag-rc-bts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .ag-rc-tipos{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .ag-rc-tipos label{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;cursor:pointer;display:flex;gap:6px;align-items:center}
+  .ag-rc-tipos label:has(input:checked){background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  .ag-rc-sec{margin-bottom:8px}
+  .ag-rc-lin{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin-bottom:8px}
+  .ag-rc-lin input{padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:13px}
+  .ag-rc-dias{display:flex;gap:6px;flex-wrap:wrap}
+  .ag-rc-dias label{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:12.5px;cursor:pointer;display:flex;gap:5px;align-items:center}
+  .ag-rc-dias label:has(input:checked){background:var(--accent-soft);border-color:var(--accent)}
+  .ag-rc-op{display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0;cursor:pointer}
+  .ag-rc-chips{display:flex;gap:6px;flex-wrap:wrap}
+  .ag-rc-chip{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:3px 6px 3px 10px;font-size:12px;font-weight:600;display:flex;gap:4px;align-items:center}
+  .ag-rc-chip button{border:0;background:none;color:inherit;font-size:11px;cursor:pointer;padding:0 3px}
+  .ag-rc-prev{margin-top:6px;padding:8px 10px;border-radius:7px;background:#eef3fb;font-size:12.5px}
   .ag-grid td.ag-over{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
   .ag-modo-colocar td.ag-livre,.ag-modo-colocar td.ag-livre .ag-inp{cursor:copy}
   .ag-modo-colocar td.ag-livre:hover{background:var(--accent-soft)}
@@ -7275,7 +7303,7 @@ function mostrarDetalheOcupacaoDia(pessoa,dia){
      como horas planejadas da atividade; na agenda só ganham dia e horário.
    ============================================================ */
 const COR_ROTINAS="#8a5cc2";
-const AGENDA={ok:null, carregado:false, blocos:[], ocup:{}};
+const AGENDA={ok:null, serieOk:null, carregado:false, blocos:[], ocup:{}};
 const SQL_AGENDA=`-- AGENDA PESSOAL: rode uma vez no SQL Editor do Supabase
 create table if not exists public.agenda_blocos (
   id uuid primary key default gen_random_uuid(),
@@ -7299,7 +7327,14 @@ create or replace view public.agenda_ocupacao as
   where atividade_id is null
   group by colaborador_id, data;
 revoke all on public.agenda_ocupacao from anon;
-grant select on public.agenda_ocupacao to authenticated;`;
+grant select on public.agenda_ocupacao to authenticated;
+-- recorrência (repetições semanal, mensal, semestral ou em dias específicos)
+alter table public.agenda_blocos add column if not exists serie_id uuid;
+alter table public.agenda_blocos add column if not exists recorrencia jsonb;
+create index if not exists agenda_blocos_serie_idx on public.agenda_blocos (colaborador_id, serie_id);`;
+const SQL_AGENDA_RECORRENCIA=`alter table public.agenda_blocos add column if not exists serie_id uuid;
+alter table public.agenda_blocos add column if not exists recorrencia jsonb;
+create index if not exists agenda_blocos_serie_idx on public.agenda_blocos (colaborador_id, serie_id);`;
 function agendaMeuId(){ return (USER.current&&USER.current.colabId)||null; }
 async function carregarAgenda(){
   const me=agendaMeuId();
@@ -7308,6 +7343,8 @@ async function carregarAgenda(){
     try{
       AGENDA.blocos=toCamel(await sbFetch("agenda_blocos?select=*&"+qsEq("colaborador_id",me)+"&data=gte."+addDays(todayStr(),-180)+"&order=data.asc,inicio.asc"))||[];
       AGENDA.ok=true;
+      try{ await sbFetch("agenda_blocos?select=serie_id,recorrencia&limit=1"); AGENDA.serieOk=true; }
+      catch(_){ AGENDA.serieOk=false; }
     }catch(e){
       console.warn("[PMO] tabela agenda_blocos indisponível:",e.message||e);
       AGENDA.ok=false; AGENDA.blocos=[];
@@ -7348,10 +7385,17 @@ function agendaSemBanco(){
 async function agendaGravar(novos){
   if(AGENDA.ok!==true){ agendaSemBanco(); return false; }
   const me=agendaMeuId();
-  const rows=novos.map(n=>({id:uid(),colaborador_id:me,data:n.data,inicio:n.inicio,texto:n.texto||null,atividade_id:n.atividadeId||null}));
+  const rows=novos.map(n=>{
+    const r={id:uid(),colaborador_id:me,data:n.data,inicio:n.inicio,texto:n.texto||null,atividade_id:n.atividadeId||null};
+    if(AGENDA.serieOk===true){ r.serie_id=n.serieId||null; r.recorrencia=n.recorrencia||null; }   // todas as linhas com as mesmas colunas
+    return r; });
   try{
-    const r=await sbUpsert("agenda_blocos",rows,{onConflict:"colaborador_id,data,inicio"});
-    const salvos=toCamel(Array.isArray(r)&&r.length?r:rows);
+    let salvos=[];
+    for(let i=0;i<rows.length;i+=400){   // repetições longas vão em lotes
+      const lote=rows.slice(i,i+400);
+      const r=await sbUpsert("agenda_blocos",lote,{onConflict:"colaborador_id,data,inicio"});
+      salvos=salvos.concat(toCamel(Array.isArray(r)&&r.length?r:lote));
+    }
     salvos.forEach(x=>{ x.inicio=+x.inicio; AGENDA.blocos=AGENDA.blocos.filter(b=>!(b.data===x.data&&+b.inicio===x.inicio)); AGENDA.blocos.push(x); });
     agendaRecalcularMinhaOcupacao();
     return true;
@@ -7408,6 +7452,188 @@ async function agendaRepetirSemanaAnterior(seg){
   render();
 }
 
+
+/* ---------- RECORRÊNCIA NA AGENDA ----------
+   Um horário (ou um bloco de horários seguidos, ex.: reunião de 9h às 11h) pode
+   ser repetido: semanal (a cada N semanas, nos dias escolhidos), mensal (a cada N
+   meses, no mesmo dia ou na mesma posição — ex.: 2ª terça), semestral (a cada 6
+   meses) ou em dias específicos. As ocorrências são gravadas como blocos comuns,
+   ligados por serie_id: assim cada uma pode ser movida, editada ou apagada, e a
+   ocupação da equipe ("Rotinas") já as enxerga. Horários já ocupados são pulados. */
+const AG_DS_CURTO=["dom","seg","ter","qua","qui","sex","sáb"], AG_DS_LONGO=["domingo","segunda","terça","quarta","quinta","sexta","sábado"];
+function agendaMesmoConteudo(a,b){ return !!(a&&b) && ((a.atividadeId||"")===(b.atividadeId||"")) && (a.atividadeId || (a.texto||"")===(b.texto||"")); }
+/* horários seguidos, no mesmo dia, com o mesmo conteúdo do bloco b */
+function agendaRunDe(b){
+  const run=[b]; let m=+b.inicio-30, x;
+  while(m>=0 && (x=agendaBlocoEm(b.data,m)) && agendaMesmoConteudo(x,b)){ run.unshift(x); m-=30; }
+  m=+b.inicio+30;
+  while(m<1440 && (x=agendaBlocoEm(b.data,m)) && agendaMesmoConteudo(x,b)){ run.push(x); m+=30; }
+  return run;
+}
+function agendaPosicaoNoMes(d){
+  const dd=+d.slice(8,10), dow=new Date(d+"T00:00:00").getDay(), n=Math.ceil(dd/7);
+  return {n, dow, rotulo:(n>=5?"última":n+"ª")+" "+AG_DS_LONGO[dow]+" do mês"};
+}
+/* datas das repetições (sem a data de origem), em ordem */
+function agendaDatasRecorrencia(d0,r){
+  const out=[], LIM=400, ate=r.ate||d0;
+  if(r.tipo==="dias") return [...new Set(r.datas||[])].filter(d=>d!==d0).sort();
+  if(r.tipo==="semanal"){
+    const n=Math.max(1,+r.intervalo||1), dias=(r.dias&&r.dias.length)?r.dias:[new Date(d0+"T00:00:00").getDay()];
+    const seg0=segundaDaSemana(d0);
+    for(let k=0; out.length<LIM; k++){
+      const seg=addDays(seg0,7*n*k); if(seg>ate) break;
+      dias.forEach(dw=>{ const d=addDays(seg,(dw+6)%7); if(d>d0 && d<=ate) out.push(d); });
+    }
+    return out.sort();
+  }
+  const passo=r.tipo==="semestral"?6:Math.max(1,+r.intervalo||1);
+  const y0=+d0.slice(0,4), m0=+d0.slice(5,7), dd0=+d0.slice(8,10), pos=agendaPosicaoNoMes(d0);
+  for(let k=1; out.length<LIM; k++){
+    const mi=(m0-1)+passo*k, y=y0+Math.floor(mi/12), m=mi%12+1, ult=new Date(y,m,0).getDate();
+    let dia;
+    if(r.tipo==="mensal" && r.modo==="posicao"){
+      const prim=new Date(y,m-1,1).getDay(); dia=1+((pos.dow-prim+7)%7)+7*(pos.n-1);
+      if(pos.n>=5 || dia>ult){ dia=1+((pos.dow-prim+7)%7); while(dia+7<=ult) dia+=7; }   // "última"
+    } else dia=Math.min(dd0,ult);
+    const d=`${y}-${pad(m)}-${pad(dia)}`;
+    if(d>ate) break; out.push(d);
+  }
+  return out;
+}
+function agendaDescRecorrencia(r){
+  if(!r) return "";
+  const ate=r.ate?" até "+fmtDate(r.ate):"";
+  if(r.tipo==="semanal") return (+r.intervalo>1?`A cada ${r.intervalo} semanas`:"Toda semana")+" ("+(r.dias||[]).slice().sort((a,b)=>((a+6)%7)-((b+6)%7)).map(x=>AG_DS_CURTO[x]).join(", ")+")"+ate;
+  if(r.tipo==="mensal") return (+r.intervalo>1?`A cada ${r.intervalo} meses`:"Todo mês")+(r.modo==="posicao"?" ("+(r.rotuloPos||"mesma posição")+")":" (dia "+r.dia+")")+ate;
+  if(r.tipo==="semestral") return "A cada 6 meses (dia "+r.dia+")"+ate;
+  if(r.tipo==="dias") return "Dias específicos: "+(r.datas||[]).map(d=>fmtDate(d).slice(0,5)).join(", ");
+  return "";
+}
+async function agendaApagarSerie(sid,aPartirDe){
+  if(AGENDA.ok!==true){ agendaSemBanco(); return; }
+  try{
+    await sbDeleteWhere("agenda_blocos",qsEq("serie_id",sid)+(aPartirDe?"&data=gte."+aPartirDe:""));
+    AGENDA.blocos=AGENDA.blocos.filter(b=>!(b.serieId===sid && (!aPartirDe || b.data>=aPartirDe)));
+    agendaRecalcularMinhaOcupacao();
+  }catch(e){ toast("Não foi possível apagar a repetição: "+(e.message||e)); }
+}
+function abrirRecorrenciaAgenda(id){
+  const b=AGENDA.blocos.find(x=>x.id===id); if(!b) return;
+  const run=agendaRunDe(b), d0=b.data, iniM=+run[0].inicio, fimM=+run[run.length-1].inicio+30;
+  const a=b.atividadeId?getAtividade(b.atividadeId):null, nome=a?a.nome:(b.texto||"");
+  const dow0=new Date(d0+"T00:00:00").getDay(), dd0=+d0.slice(8,10), pos=agendaPosicaoNoMes(d0);
+  const sid=b.serieId||null, serie=sid?AGENDA.blocos.filter(x=>x.serieId===sid):[];
+  const nDiasSerie=new Set(serie.map(x=>x.data)).size;
+  const limite=addDays(d0,730);
+  const ateFimAtiv=(a&&a.dataFimPrev&&a.dataFimPrev>d0)?a.dataFimPrev:null;
+  const ateDe=t=>{ let x=addDays(d0,t==="semanal"?91:t==="mensal"?365:730); if(ateFimAtiv&&ateFimAtiv<x) x=ateFimAtiv; return x>limite?limite:x; };
+  const semColuna=AGENDA.serieOk!==true;
+  const datas=new Set();
+  $("#modal-root").innerHTML=`
+  <div class="overlay"><div class="modal" style="max-width:560px">
+    <div class="modal-head"><h3>↻ Repetir na agenda</h3><button class="btn-icon" id="rc-x" aria-label="Fechar">✕</button></div>
+    <div class="modal-body">
+      <div class="ag-rc-alvo"><b>${esc(nome)}</b><br><span>${AG_DS_LONGO[dow0]}, ${fmtDate(d0)} · ${agHHMM(iniM)}–${agHHMM(fimM)}${run.length>1?` (${run.length} blocos de 30 min)`:""}</span></div>
+      ${sid?`<div class="box-serie">
+        <div><b>Este horário faz parte de uma repetição:</b> ${esc(agendaDescRecorrencia(b.recorrencia))} · ${nDiasSerie} dia(s) na agenda.</div>
+        <div class="ag-rc-bts">
+          <button class="btn ghost sm" id="rc-del-um">Apagar só neste dia</button>
+          <button class="btn ghost sm" id="rc-del-prox">Apagar este e os próximos</button>
+          <button class="btn danger sm" id="rc-del-tudo">Apagar toda a repetição</button>
+        </div>
+        <div class="hint" style="margin-top:6px">Para mudar a regra, apague a repetição e crie outra abaixo.</div></div>`:""}
+      ${semColuna?(isGestor()?`<div class="form-err" style="display:block">Para repetir horários, rode uma vez no SQL Editor do Supabase e recarregue a página:
+          <code style="user-select:all;white-space:pre-wrap;display:block;margin-top:6px;font-size:11.5px">${esc(SQL_AGENDA_RECORRENCIA)}</code></div>`
+        :`<div class="form-err" style="display:block">A repetição ainda não está ativa no banco. Peça ao Gestor para rodar o SQL da Agenda no Supabase.</div>`):`
+      <div class="ag-rc-form" ${sid?'style="display:none"':""}>
+        <div class="ag-rc-tipos">
+          ${[["semanal","Semanal"],["mensal","Mensal"],["semestral","Semestral"],["dias","Dias específicos"]].map(([v,t],i)=>`<label><input type="radio" name="rc-tipo" value="${v}" ${i===0?"checked":""}> ${t}</label>`).join("")}
+        </div>
+        <div class="ag-rc-sec" data-sec="semanal">
+          <div class="ag-rc-lin">A cada <input type="number" id="rc-sem-n" min="1" max="8" value="1" style="width:56px"> semana(s), em:</div>
+          <div class="ag-rc-dias">${[1,2,3,4,5,6,0].map(dw=>`<label><input type="checkbox" class="rc-dw" value="${dw}" ${dw===dow0?"checked":""}> ${AG_DS_CURTO[dw]}</label>`).join("")}</div>
+        </div>
+        <div class="ag-rc-sec" data-sec="mensal" hidden>
+          <div class="ag-rc-lin">A cada <input type="number" id="rc-mes-n" min="1" max="12" value="1" style="width:56px"> mês(es):</div>
+          <label class="ag-rc-op"><input type="radio" name="rc-modo" value="dia" checked> todo dia ${dd0}</label>
+          <label class="ag-rc-op"><input type="radio" name="rc-modo" value="posicao"> toda ${esc(pos.rotulo)}</label>
+          ${dd0>28?`<div class="hint">Nos meses sem o dia ${dd0}, usa o último dia do mês.</div>`:""}
+        </div>
+        <div class="ag-rc-sec" data-sec="semestral" hidden><div class="ag-rc-lin">A cada 6 meses, no dia ${dd0}${dd0>28?" (ou o último dia do mês)":""}.</div></div>
+        <div class="ag-rc-sec" data-sec="dias" hidden>
+          <div class="ag-rc-lin"><input type="date" id="rc-data" min="${addDays(d0,1)}" max="${limite}"> <button class="btn ghost sm" id="rc-add" type="button">+ Adicionar dia</button></div>
+          <div class="ag-rc-chips" id="rc-chips"><span class="hint">Escolha as datas, uma de cada vez.</span></div>
+        </div>
+        <div class="ag-rc-lin" id="rc-ate-lin">Até <input type="date" id="rc-ate" min="${addDays(d0,1)}" max="${limite}" value="${ateDe("semanal")}"> <span class="hint">(no máximo 2 anos)</span></div>
+        <div class="ag-rc-prev" id="rc-prev"></div>
+      </div>`}
+    </div>
+    <div class="modal-foot"><button class="btn ghost" id="rc-cancel">${sid?"Fechar":"Cancelar"}</button>
+      ${semColuna?"":`${sid?`<button class="btn ghost" id="rc-nova">Criar outra repetição</button>`:""}<button class="btn" id="rc-ok" ${sid?'style="display:none"':""}>Criar repetição</button>`}</div>
+  </div></div>`;
+  const M=$("#modal-root");
+  const fechar=()=>{ closeModal(); render(); };
+  M.querySelector("#rc-x").onclick=closeModal; M.querySelector("#rc-cancel").onclick=closeModal;
+  if(sid){
+    M.querySelector("#rc-del-um").onclick=async()=>{ await agendaExcluir(run.map(x=>x.id)); fechar(); };
+    M.querySelector("#rc-del-prox").onclick=async()=>{ await agendaApagarSerie(sid,d0); fechar(); };
+    M.querySelector("#rc-del-tudo").onclick=async()=>{ await agendaApagarSerie(sid,null); fechar(); };
+    const nova=M.querySelector("#rc-nova");
+    if(nova) nova.onclick=()=>{ M.querySelector(".ag-rc-form").style.display=""; M.querySelector("#rc-ok").style.display=""; nova.style.display="none"; atualizar(); };
+  }
+  if(semColuna) return;
+  const tipo=()=>M.querySelector('input[name="rc-tipo"]:checked').value;
+  const regra=()=>{
+    const t=tipo(), r={tipo:t};
+    if(t==="semanal"){ r.intervalo=Math.max(1,+M.querySelector("#rc-sem-n").value||1); r.dias=[...M.querySelectorAll(".rc-dw:checked")].map(x=>+x.value); }
+    if(t==="mensal"){ r.intervalo=Math.max(1,+M.querySelector("#rc-mes-n").value||1); r.modo=M.querySelector('input[name="rc-modo"]:checked').value; r.dia=dd0; if(r.modo==="posicao") r.rotuloPos=pos.rotulo; }
+    if(t==="semestral") r.dia=dd0;
+    if(t==="dias") r.datas=[...datas].sort();
+    else { let ate=M.querySelector("#rc-ate").value||ateDe(t); if(ate>limite) ate=limite; r.ate=ate; }
+    return r;
+  };
+  const calcular=()=>{
+    const r=regra(), ds=agendaDatasRecorrencia(d0,r);
+    let novos=0, pulados=0;
+    ds.forEach(d=>run.forEach(x=>{ if(agendaBlocoEm(d,+x.inicio)) pulados++; else novos++; }));
+    return {r,ds,novos,pulados};
+  };
+  const atualizar=()=>{
+    const t=tipo();
+    M.querySelectorAll(".ag-rc-sec").forEach(sc=>{ sc.hidden=(sc.dataset.sec!==t); });
+    M.querySelector("#rc-ate-lin").style.display=(t==="dias")?"none":"";
+    const chips=M.querySelector("#rc-chips");
+    chips.innerHTML=datas.size?[...datas].sort().map(d=>`<span class="ag-rc-chip">${AG_DS_CURTO[new Date(d+"T00:00:00").getDay()]} ${fmtDate(d)} <button type="button" data-rc-rm="${d}" aria-label="Remover">✕</button></span>`).join(""):`<span class="hint">Escolha as datas, uma de cada vez.</span>`;
+    chips.querySelectorAll("[data-rc-rm]").forEach(bt=>bt.onclick=()=>{ datas.delete(bt.dataset.rcRm); atualizar(); });
+    const c=calcular();
+    M.querySelector("#rc-prev").innerHTML=c.ds.length
+      ?`Vai repetir em <b>${c.ds.length} dia(s)</b>${c.ds.length?` — de ${fmtDate(c.ds[0])} a ${fmtDate(c.ds[c.ds.length-1])}`:""}.${c.pulados?` <span style="color:var(--warn)">${c.pulados} horário(s) já ocupado(s) serão pulados.</span>`:""}`
+      :`<span class="hint">Nenhuma data com essa regra — ajuste os dias ou o "Até".</span>`;
+  };
+  M.querySelectorAll('input[name="rc-tipo"]').forEach(x=>x.onchange=()=>{ M.querySelector("#rc-ate").value=ateDe(tipo()); atualizar(); });
+  M.querySelectorAll(".ag-rc-form input:not([name=rc-tipo])").forEach(x=>{ x.addEventListener("change",atualizar); x.addEventListener("input",atualizar); });
+  M.querySelector("#rc-add").onclick=()=>{ const v=M.querySelector("#rc-data").value; if(!v){ toast("Escolha uma data."); return; }
+    if(v<=d0){ toast("Escolha uma data depois de "+fmtDate(d0)+"."); return; } if(v>limite){ toast("No máximo 2 anos à frente."); return; }
+    datas.add(v); M.querySelector("#rc-data").value=""; atualizar(); };
+  M.querySelector("#rc-ok").onclick=async()=>{
+    const c=calcular();
+    if(c.r.tipo==="semanal" && !(c.r.dias||[]).length){ toast("Marque ao menos um dia da semana."); return; }
+    if(!c.ds.length){ toast("Nenhuma data para repetir com essa regra."); return; }
+    const nsid=uid();
+    const novos=[];
+    c.ds.forEach(d=>run.forEach(x=>{ if(!agendaBlocoEm(d,+x.inicio)) novos.push({data:d,inicio:+x.inicio,texto:x.texto||nome,atividadeId:x.atividadeId||null,serieId:nsid,recorrencia:c.r}); }));
+    const okBt=M.querySelector("#rc-ok"); okBt.disabled=true; okBt.textContent="Gravando…";
+    try{
+      await sbUpdateWhere("agenda_blocos","id=in.("+run.map(x=>encodeURIComponent(x.id)).join(",")+")",{serie_id:nsid,recorrencia:c.r});
+      run.forEach(x=>{ x.serieId=nsid; x.recorrencia=c.r; });
+    }catch(e){ toast("Não foi possível criar a repetição: "+(e.message||e)); okBt.disabled=false; okBt.textContent="Criar repetição"; return; }
+    if(await agendaGravar(novos)) toast(`Repetição criada: ${c.ds.length} dia(s)${c.pulados?` · ${c.pulados} horário(s) ocupado(s) pulados`:""}.`);
+    fechar();
+  };
+  atualizar();
+}
+
 function viewAgenda(v){
   const me=agendaMeuId();
   if(!me){ v.innerHTML=`<div class="card"><div class="empty"><span class="ic">📅</span><h3>Agenda pessoal</h3><p>Entre com o seu usuário para usar a agenda.</p></div></div>`; return; }
@@ -7448,6 +7674,9 @@ function viewAgenda(v){
   const corOc=pctOc>=OCUP_LIMITE*100?"var(--danger)":pctOc>=OCUP_ALERTA*100?"var(--warn)":"var(--ok)";
   const horasDia=d=>blocosSemana.filter(b=>b.data===d).length*0.5;
 
+  // ↻ repetir: aparece no primeiro horário de cada bloco; fica sempre visível (roxo) quando já é uma repetição
+  const repBt=(b,cont)=>cont?(b.serieId?`<span class="ag-rep-mark" title="${esc(agendaDescRecorrencia(b.recorrencia))}">↻</span>`:"")
+    :`<button type="button" class="ag-rep ${b.serieId?"on":""}" data-ag-rep="${esc(b.id)}" title="${b.serieId?esc("Repetição: "+agendaDescRecorrencia(b.recorrencia)+" — clique para gerenciar"):"Repetir este horário (semanal, mensal, semestral ou dias específicos)"}" aria-label="Repetir">↻</button>`;
   const cel=(d,m)=>{
     const b=mapa[ch(d,m)], ant=mapa[ch(d,m-30)];
     const cont=!!(b&&ant&&((b.atividadeId&&ant.atividadeId===b.atividadeId)||(!b.atividadeId&&!ant.atividadeId&&(ant.texto||"")===(b.texto||""))));
@@ -7460,11 +7689,11 @@ function viewAgenda(v){
       const tit=`${nome}${pj?" — "+rotuloProjeto(pj):""}\n${rot}\nArraste para outro horário · duplo clique abre a atividade`;
       return `<td class="${cls.join(" ")} ag-atv" data-d="${d}" data-m="${m}" data-bloco="${esc(b.id)}" style="--c:${corProj(a?a.projetoId:null)}">
         <div class="ag-chip" draggable="true" data-arrasta-bloco="${esc(b.id)}" data-abrir-ativ="${esc(b.atividadeId)}" title="${esc(tit)}">${cont?"":`<b>${esc(nome)}</b>${pj&&pj.codigo?` <small>${esc(pj.codigo)}</small>`:""}`}</div>
-        <button type="button" class="ag-x" data-ag-del="${esc(b.id)}" title="Tirar este horário da agenda" aria-label="Tirar da agenda">✕</button></td>`;
+        ${repBt(b,cont)}<button type="button" class="ag-x" data-ag-del="${esc(b.id)}" title="Tirar este horário da agenda" aria-label="Tirar da agenda">✕</button></td>`;
     }
     return `<td class="${cls.join(" ")} ag-rot" data-d="${d}" data-m="${m}" data-bloco="${esc(b.id)}">
       <span class="ag-h" draggable="true" data-arrasta-bloco="${esc(b.id)}" title="Arrastar para outro horário">⠿</span>
-      <input class="ag-inp" data-d="${d}" data-m="${m}" value="${esc(b.texto||"")}" aria-label="${rot}" autocomplete="off" title="${esc(b.texto||"")} — apague o texto para liberar o horário"></td>`;
+      <input class="ag-inp" data-d="${d}" data-m="${m}" value="${esc(b.texto||"")}" aria-label="${rot}" autocomplete="off" title="${esc(b.texto||"")} — apague o texto para liberar o horário">${repBt(b,cont)}</td>`;
   };
   const durOpts=[[1,"30 min"],[2,"1 h"],[3,"1h30"],[4,"2 h"],[6,"3 h"],[8,"4 h"]];
   const avisoSql=AGENDA.ok===false?(isGestor()?`<details class="form-err" style="display:block;margin-bottom:12px" open>
@@ -7474,7 +7703,7 @@ function viewAgenda(v){
   const selA=ST.agendaSel?getAtividade(ST.agendaSel):null;
 
   v.innerHTML=`
-  <div class="help-banner"><span>🔒</span><span><b>Só você vê esta agenda.</b> Escreva num horário para bloqueá-lo (reunião fixa, deslocamento, almoço…) — esses bloqueios entram na ocupação da equipe como <b style="color:${COR_ROTINAS}">Rotinas</b>, só com o total de horas, sem o texto. Arraste as suas atividades do quadro de baixo para distribuí-las pela semana; elas já contam como horas planejadas, então não somam de novo.</span></div>
+  <div class="help-banner"><span>🔒</span><span><b>Só você vê esta agenda.</b> Escreva num horário para bloqueá-lo (reunião fixa, deslocamento, almoço…) — esses bloqueios entram na ocupação da equipe como <b style="color:${COR_ROTINAS}">Rotinas</b>, só com o total de horas, sem o texto. Arraste as suas atividades do quadro de baixo para distribuí-las pela semana; elas já contam como horas planejadas, então não somam de novo. Use <b>↻</b> num horário para repeti-lo (semanal, mensal, semestral ou em dias específicos).</span></div>
   ${avisoSql}
   <div class="toolbar ag-toolbar">
     <button class="btn ghost sm" id="ag-prev" title="Semana anterior">◀</button>
@@ -7536,6 +7765,7 @@ function viewAgenda(v){
     inp.addEventListener("change",()=>agendaSalvarTexto(inp.dataset.d,+inp.dataset.m,inp.value));
   });
   v.querySelectorAll("[data-ag-del]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); await agendaExcluir([b.dataset.agDel]); render(); });
+  v.querySelectorAll("[data-ag-rep]").forEach(b=>{ b.onmousedown=e=>e.stopPropagation(); b.onclick=e=>{ e.stopPropagation(); abrirRecorrenciaAgenda(b.dataset.agRep); }; });
   v.querySelectorAll("[data-abrir-ativ]").forEach(el=>el.ondblclick=()=>abrirAtividadeParaAjuste(el.dataset.abrirAtiv,{semPredecessoras:true}));
   v.querySelectorAll("[data-ag-editar]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); abrirAtividadeParaAjuste(b.dataset.agEditar,{semPredecessoras:true}); });
 
