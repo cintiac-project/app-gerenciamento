@@ -367,6 +367,39 @@
   .form-err{background:var(--danger-bg);color:var(--danger);padding:9px 12px;border-radius:8px;
     font-size:12.5px;font-weight:500;margin-bottom:14px;display:none}
 
+  /* ---- AGENDA PESSOAL ---- */
+  .ag-toolbar{flex-wrap:wrap;gap:8px}
+  .ag-resumo{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+  .ag-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .ag-sel-banner{background:var(--accent-soft);border:1px solid var(--accent);border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .ag-grid{table-layout:fixed;min-width:640px;border-collapse:separate;border-spacing:0}
+  .ag-grid thead th{text-align:center;padding:7px 4px;font-size:11px}
+  .ag-grid thead th.ag-hoje{color:var(--accent);background:#e3ebf8}
+  .ag-grid .ag-tot{font-size:10px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink-faint);margin-top:2px}
+  .ag-grid .ag-hora{width:60px;font-size:11px;color:var(--ink-soft);text-align:right;padding:0 8px 0 0;position:sticky;left:0;background:var(--surface);z-index:2;white-space:nowrap}
+  .ag-grid thead th.ag-hora{z-index:5;background:#eef2fa}
+  .ag-grid tbody td{padding:0;height:28px;border-bottom:1px dashed var(--line-soft);border-left:1px solid var(--line-soft);position:relative;font-size:12px}
+  .ag-grid tbody td.ag-hcheia{border-top:1px solid var(--line)}
+  .ag-grid td.ag-hoje{background:#f7f9ff}
+  .ag-inp{width:100%;height:27px;border:0;background:transparent;padding:0 6px;font-size:12px;color:var(--ink);outline:none;border-radius:0}
+  .ag-inp:focus{background:#fff;box-shadow:inset 0 0 0 2px var(--accent)}
+  .ag-grid td.ag-rot{background:#f1eaf9;box-shadow:inset 3px 0 0 #8a5cc2}
+  .ag-rot .ag-inp{color:#4b2a74;font-weight:600;padding-left:18px}
+  .ag-cont .ag-inp{color:#a48cc6;font-weight:500}
+  .ag-h{position:absolute;left:4px;top:6px;font-size:11px;color:#9a7fc0;cursor:grab;user-select:none}
+  .ag-grid td.ag-atv{background:#e9eef8;background:color-mix(in srgb,var(--c) 15%,#fff);box-shadow:inset 3px 0 0 var(--c)}
+  .ag-chip{height:27px;line-height:27px;padding:0 22px 0 8px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:grab;color:var(--ink)}
+  .ag-chip small{color:var(--ink-faint)}
+  .ag-x{position:absolute;right:3px;top:5px;width:18px;height:18px;line-height:16px;border-radius:50%;font-size:10px;padding:0;
+    background:var(--surface);border:1px solid var(--line);color:var(--ink-faint);display:none}
+  .ag-atv:hover .ag-x,.ag-x:focus{display:block}
+  .ag-x:hover{color:var(--danger);border-color:var(--danger)}
+  .ag-grid td.ag-over{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+  .ag-modo-colocar td.ag-livre,.ag-modo-colocar td.ag-livre .ag-inp{cursor:copy}
+  .ag-modo-colocar td.ag-livre:hover{background:var(--accent-soft)}
+  .ag-arrastando{opacity:.45}
+  .ag-lin{cursor:grab} .ag-lin:hover{background:#f6f8fd} .ag-lin.sel{background:var(--accent-soft)}
+  .ag-grip{color:var(--ink-faint);font-size:14px;text-align:center}
   /* alerts list */
   /* ---- Carrossel da SPRINT (Painel Geral) ---- */
   .sp-car{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px}
@@ -596,6 +629,18 @@
   .qd-sem-h .qd-cnt{background:rgba(255,255,255,.2);border-radius:10px;padding:0 8px;font-size:11.5px;font-weight:700}
   .qd-sem-h .btn{padding:2px 9px;background:#fff;color:var(--accent);border-color:#fff}
   .qd-sem-b{padding:8px;flex:1;min-height:60px}
+  /* Backlog: primeira coluna, único lugar onde o texto da meta é editável */
+  .qd-backlog{background:#fff;border-style:dashed;border-color:#9aa6bd}
+  .qd-backlog .qd-sem-h{background:#4a5b7c}
+  .qd-backlog-dica{font-size:11px;color:var(--ink-soft);background:#eef2fa;padding:6px 10px;border-bottom:1px solid var(--line-soft)}
+  .qd-sem-atual{border:2px solid var(--orange)}
+  .qd-sem-atual .qd-sem-h{box-shadow:inset 0 -3px 0 var(--orange)}
+  .mm-meta[readonly]{background:#f4f6fb;border-color:transparent;cursor:default;color:var(--ink)}
+  .qd-chip.qd-chip-atual{outline:2px solid var(--orange);outline-offset:0;background:#fff3ec;color:#b8380a;font-weight:700}
+  .qd-chip.qd-chip-backlog{background:#e6e9f0;color:#4a5b7c}
+  .qd-info{display:flex;align-items:flex-start;gap:7px;margin-top:10px;padding:6px 9px;border-radius:7px;background:#eef3fb;
+    border:1px solid #d6e1f3;font-size:11.5px;line-height:1.4;color:var(--ink-soft)}
+  .qd-info .i{flex-shrink:0;width:15px;height:15px;border-radius:50%;background:var(--accent);color:#fff;font:700 10px/15px Georgia,serif;text-align:center;font-style:italic;margin-top:1px}
   .qd-vazio{padding:10px 4px;text-align:center}
   .qd-meta-top{display:flex;gap:6px;align-items:flex-start}
   .qd-meta-top textarea{flex:1;min-width:0;width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:12.5px;font-weight:600;line-height:1.4;resize:none;overflow:hidden}
@@ -1111,6 +1156,7 @@ const DB = {
     await carregarOcupacaoOutros();
     console.log("[PMO] DB.load concluído:", this.data.projetos.length, "projetos,", this.data.horas.length, "horas");
     await carregarCapacidadeSemanal();   // não derruba o load se a tabela ainda não existir
+    await carregarAgenda();              // agenda pessoal + "Rotinas" da equipe (sem as tabelas, segue sem elas)
     await carregarMetasMensais();        // idem: sem a tabela metas_mensais o app continua funcionando
     await carregarPainelTags();          // TAGs dos painéis (MCI · Metas Mensais · MDS); sem a migração, segue sem elas
     await verificarMetaResponsavel();    // campo Responsável das Metas Mensais (coluna metas_mensais.responsavel_id)
@@ -2101,7 +2147,10 @@ async function salvarOrdemMetasMensais(ids){
 /* arrastar pela alça ⠿ (mouse ou toque) e setas ↑ ↓ pelo teclado */
 function wireArrasteMetasMensais(v){ v.querySelectorAll(".mm-lista").forEach(wireArrasteMetasMensaisLista); }
 function wireArrasteMetasMensaisLista(lista){
-  const idsNaTela=()=>[...lista.querySelectorAll(".mm-row")].map(r=>r.dataset.id);
+  const idsDe=l=>[...l.querySelectorAll(".mm-row")].map(r=>r.dataset.id);
+  const idsNaTela=()=>idsDe(lista);
+  // na visão completa (colunas Backlog + semanas) dá para arrastar de uma coluna para outra
+  const grade=lista.closest(".qd-semanas");
   lista.querySelectorAll(".mm-handle").forEach(h=>{
     h.addEventListener("pointerdown",ev=>{
       if(ev.button!==0) return;
@@ -2113,18 +2162,38 @@ function wireArrasteMetasMensaisLista(lista){
       // DOM o navegador solta a "captura" do ponteiro, e a alça deixaria de recebê-los
       row.classList.add("arrastando"); document.body.classList.add("mm-arrastando");
       const mover=e=>{
-        const y=e.clientY;
+        const x=e.clientX, y=e.clientY;
         const sc=lista.closest(".qd-scroll");
-        if(sc){ const rc=sc.getBoundingClientRect(); if(y<rc.top+40) sc.scrollTop-=12; else if(y>rc.bottom-40) sc.scrollTop+=12; }
+        if(sc){ const rc=sc.getBoundingClientRect();
+          if(y<rc.top+40) sc.scrollTop-=12; else if(y>rc.bottom-40) sc.scrollTop+=12;
+          if(grade){ if(x<rc.left+40) sc.scrollLeft-=14; else if(x>rc.right-40) sc.scrollLeft+=14; } }
         else if(y<70) window.scrollBy(0,-12); else if(y>window.innerHeight-70) window.scrollBy(0,12);
-        const outras=[...lista.querySelectorAll(".mm-row")].filter(r=>r!==row);
-        const alvo=outras.find(r=>{ const b=r.getBoundingClientRect(); return y<b.top+b.height/2; });
-        if(alvo){ if(row.nextElementSibling!==alvo) lista.insertBefore(row,alvo); }
-        else if(lista.lastElementChild!==row) lista.appendChild(row);
+        let alvoLista=row.parentElement;
+        if(grade){
+          const el=document.elementFromPoint(x,y), col=el&&el.closest(".qd-sem");
+          const l=col&&grade.contains(col)?col.querySelector(".mm-lista"):null;
+          if(l) alvoLista=l;
+        }
+        const outras=[...alvoLista.querySelectorAll(".mm-row")].filter(r=>r!==row);
+        const alvo=outras.find(r=>{ const bx=r.getBoundingClientRect(); return y<bx.top+bx.height/2; });
+        if(alvo){ if(row.nextElementSibling!==alvo) alvoLista.insertBefore(row,alvo); }
+        else if(alvoLista.lastElementChild!==row) alvoLista.appendChild(row);
       };
-      const soltar=()=>{
+      const soltar=async()=>{
         document.removeEventListener("pointermove",mover); document.removeEventListener("pointerup",soltar); document.removeEventListener("pointercancel",soltar);
         row.classList.remove("arrastando"); document.body.classList.remove("mm-arrastando");
+        const destino=row.parentElement;
+        if(destino!==lista){
+          // mudou de coluna: grava a nova semana (Backlog = sem semana) e a ordem na coluna de destino
+          const id=row.dataset.id, m=(DB.data.metasMensais||[]).find(x=>x.id===id);
+          const sem=destino.dataset.sem?+destino.dataset.sem:null, semAntes=m?m.semana:null;
+          if(m) m.semana=sem;
+          try{ await sbUpdate("metas_mensais",id,{semana:sem}); }
+          catch(e){ if(m) m.semana=semAntes; toast("Erro ao mover a meta: "+e.message); render(); return; }
+          if(sem && m && !String(m.texto||"").trim()) toast("Atenção: a meta foi para a semana sem texto. Arraste-a de volta para o Backlog para escrever.");
+          salvarOrdemMetasMensais(idsDe(destino));   // chama render(): o texto passa a ficar fixo (ou editável, no Backlog)
+          return;
+        }
         const ids=idsNaTela();
         if(ids.join()!==antes) salvarOrdemMetasMensais(ids);
       };
@@ -2170,7 +2239,7 @@ function wireMetasMensais(v){
     const ta=document.querySelector(`.mm-meta[data-id="${novo.id}"]`); if(ta) ta.focus();
   };
   if($("#mm-add")) $("#mm-add").onclick=()=>criarMeta(null);
-  v.querySelectorAll(".mm-add-sem").forEach(b=>{ b.onclick=()=>criarMeta(+b.dataset.sem||null); });
+  v.querySelectorAll(".mm-add-sem").forEach(b=>{ b.onclick=()=>{ if(b.dataset.abrirMetas){ QUADRO.vista="metas"; QUADRO.mes=null; } criarMeta(+b.dataset.sem||null); }; });
   if($("#mm-hist")) $("#mm-hist").onclick=abrirHistoricoMetasMensais;
   v.querySelectorAll(".mm-meta").forEach(ta=>{
     ta.onblur=async()=>{
@@ -2858,8 +2927,13 @@ function ocupacaoSemanalPessoasBase(semanaIni){
     const p=pessoas[cid]||(pessoas[cid]={id:cid,planejado:0,atrasado:0,foraSprint:0,porProjeto:{},porAtividade:[]});
     p.executado=exec[cid].h; p.execPorProjeto=exec[cid].porProjeto; p.execPorAtividade=Object.values(exec[cid].porAtividade||{});
   });
-  return Object.values(pessoas).filter(p=>p.planejado>0.0001||p.executado>0.0001||p.foraSprint>0.0001).map(p=>({executado:0,execPorProjeto:{},execPorAtividade:[],...p,nome:nomeColab(p.id),capacidade:capacidadeSemanalPessoa(p.id,semanaIni)}))
-    .sort((a,b)=>((b.planejado+b.executado)-b.capacidade*OCUP_LIMITE)-((a.planejado+a.executado)-a.capacidade*OCUP_LIMITE)||a.nome.localeCompare(b.nome,"pt-BR"));
+  // ROTINAS: horas bloqueadas na Agenda pessoal (só o total, sem o que é)
+  colabsComRotinas(semanaIni,semanaFim).forEach(cid=>{
+    const p=pessoas[cid]||(pessoas[cid]={id:cid,planejado:0,atrasado:0,foraSprint:0,porProjeto:{},porAtividade:[]});
+    p.rotinas=rotinasHorasPeriodo(cid,semanaIni,semanaFim);
+  });
+  return Object.values(pessoas).filter(p=>p.planejado>0.0001||p.executado>0.0001||p.foraSprint>0.0001||p.rotinas>0.0001).map(p=>({executado:0,rotinas:0,execPorProjeto:{},execPorAtividade:[],...p,nome:nomeColab(p.id),capacidade:capacidadeSemanalPessoa(p.id,semanaIni)}))
+    .sort((a,b)=>((b.planejado+b.executado+b.rotinas)-b.capacidade*OCUP_LIMITE)-((a.planejado+a.executado+a.rotinas)-a.capacidade*OCUP_LIMITE)||a.nome.localeCompare(b.nome,"pt-BR"));
 }
 /* Quadro "Alertas de prazos" do Painel: lista as atividades/lançamentos e leva até cada um. */
 function abrirDetalheAlertasPrazo(lista){
@@ -2950,11 +3024,12 @@ const OCUP_ALERTA=0.70, OCUP_LIMITE=0.80;
 function ocupacaoSemanalHtml(semanaIni){
   const lista=ocupacaoSemanalPessoas(semanaIni);
   if(!lista.length) return `<div class="empty" style="padding:22px"><span class="ic">✓</span><p>Ninguém com horas previstas para esta semana.</p></div>`;
-  const escala=Math.max(CAPACIDADE_SEMANAL_PADRAO,...lista.map(p=>Math.max(p.capacidade,p.planejado+p.executado)));
+  const escala=Math.max(CAPACIDADE_SEMANAL_PADRAO,...lista.map(p=>Math.max(p.capacidade,p.planejado+p.executado+(p.rotinas||0))));
   const pct=h=>Math.max(0,Math.min(100,h/escala*100));
   const podeEditar=isGestor();
   return lista.map(p=>{
-    const carga=p.executado+p.planejado;   // executadas + restantes da semana
+    const rot=p.rotinas||0;                     // horas bloqueadas na Agenda (Rotinas)
+    const carga=p.executado+rot+p.planejado;   // executadas + rotinas + restantes da semana
     const lim=p.capacidade*OCUP_LIMITE, alerta=p.capacidade*OCUP_ALERTA;   // 80% e 70% da carga semanal
     const aberto=Math.max(0,lim-carga), exc=Math.max(0,carga-lim);
     const ratio=p.capacidade>0? carga/p.capacidade : (carga>0?9:0);
@@ -2963,7 +3038,7 @@ function ocupacaoSemanalHtml(semanaIni){
     // a parte PLANEJADA da barra (depois do executado) é pintada pela faixa em que
     // cai na carga total: o que fica abaixo de 70% é verde, entre 70% e 80% é
     // laranja e de 80% em diante é vermelho
-    const faixa=(a,b)=>Math.max(0,Math.min(carga,b)-Math.max(p.executado,a));
+    const faixa=(a,b)=>Math.max(0,Math.min(carga,b)-Math.max(p.executado+rot,a));
     const plVerde=faixa(0,alerta), plLaranja=faixa(alerta,lim), plVermelho=faixa(lim,Infinity);
     const ajustada=Math.abs(p.capacidade-CAPACIDADE_SEMANAL_PADRAO)>0.001;
     const ocA=t=>`data-ocup="${t}" data-ocup-colab="${esc(p.id)}" data-ocup-semana="${semanaIni}" role="button" tabindex="0"`;
@@ -2991,7 +3066,8 @@ function ocupacaoSemanalHtml(semanaIni){
     const tipFull=(tipExec?"EXECUTADAS na semana:\n"+tipExec+"\n\nPLANEJADAS (restantes):\n":"")+tip+(p.atrasado>0.04?"\n— inclui "+fmtNum(p.atrasado,1)+" h de atividades atrasadas":"");
     const atrasTxt=(p.atrasado>0.04?` <span style="color:var(--danger)">(inclui ${fmtNum(p.atrasado,1)} h de atividades atrasadas)</span>`:"")
       +(p.foraSprint>0.04?` <span style="color:var(--ink-faint)">· + ${fmtNum(p.foraSprint,1)} h atrasadas fora da sprint (não somadas)</span>`:"");
-    const execTxt=p.executado>0.04?`<b style="color:var(--info)">${fmtNum(p.executado,1)} h</b> executadas · `:"";
+    const execTxt=(p.executado>0.04?`<b style="color:var(--info)">${fmtNum(p.executado,1)} h</b> executadas · `:"")
+      +(rot>0.04?`<b style="color:${COR_ROTINAS}">${fmtNum(rot,1)} h</b> de rotinas · `:"");
     const corNivel=nivel==="danger"?"var(--danger)":nivel==="warn"?"var(--warn)":"var(--ok)";
     const ocupTxt=pctOcup!=null?`<b style="color:${corNivel}">${pctOcup}%</b> da semana · `:"";
     const limTxt=`${fmtNum(lim,1)} h`;
@@ -3009,6 +3085,7 @@ function ocupacaoSemanalHtml(semanaIni){
       <div>
         <div title="${esc(tipFull)}" style="position:relative;height:16px;border-radius:5px;background:var(--line-soft);overflow:hidden;display:flex">
           <div ${ocA("exec")} style="width:${pct(p.executado)}%;background:var(--info);cursor:pointer" title="Executadas na semana — clique para ver o detalhe"></div>
+          <div style="width:${pct(rot)}%;background:${COR_ROTINAS}" title="Rotinas: ${fmtNum(rot,1)} h bloqueadas na agenda pessoal (sem detalhamento)"></div>
           <div ${ocA("plan")} style="width:${pct(plVerde)}%;background:var(--ok);cursor:pointer" title="Planejado até 70% — clique para ver o detalhe"></div>
           <div ${ocA("plan")} style="width:${pct(plLaranja)}%;background:var(--warn);cursor:pointer" title="Planejado entre 70% e 80% (chegando ao limite) — clique para ver o detalhe"></div>
           <div ${ocA("plan")} style="width:${pct(plVermelho)}%;background:var(--danger);cursor:pointer" title="Planejado acima do limite (80% em diante) — clique para ver o detalhe"></div>
@@ -3025,6 +3102,7 @@ function ocupacaoSemanalHtml(semanaIni){
   }).join("")
   + `<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--ink-faint);margin-top:10px">
       <span><i style="display:inline-block;width:10px;height:10px;background:var(--info);border-radius:2px"></i> executado</span>
+      <span><i style="display:inline-block;width:10px;height:10px;background:${COR_ROTINAS};border-radius:2px"></i> rotinas (agenda pessoal)</span>
       <span><i style="display:inline-block;width:10px;height:10px;background:var(--ok);border-radius:2px"></i> planejado (até 70%)</span>
       <span><i style="display:inline-block;width:10px;height:10px;background:var(--warn);border-radius:2px"></i> chegando ao limite (70–80%)</span>
       <span><i style="display:inline-block;width:10px;height:10px;background:var(--danger);border-radius:2px"></i> acima do limite (80% em diante)</span>
@@ -3279,6 +3357,11 @@ function construirMapaOcupacaoGlobal(){
       });
     });
   });
+  // ROTINAS da Agenda pessoal entram no total do dia (sem detalhar o que são)
+  Object.keys(AGENDA.ocup).forEach(cid=>{
+    const m=AGENDA.ocup[cid]; mapa[cid]=mapa[cid]||{};
+    Object.keys(m).forEach(d=>{ mapa[cid][d]=(mapa[cid][d]||0)+m[d]; });
+  });
   return mapa;
 }
 
@@ -3297,6 +3380,8 @@ function detalheOcupacaoDia(colaboradorId,dia){
     const horasDia=horasPessoa/diasP.length;
     out.push({projetoId:a.projetoId, projetoNome:nomeProjeto(a.projetoId), atividadeId:a.id, atividadeNome:a.nome, horas:horasDia});
   });
+  const rot=rotinasHorasDia(colaboradorId,dia);
+  if(rot>0) out.push({projetoId:"__rotinas", projetoNome:"Agenda pessoal (sem detalhamento)", atividadeId:null, atividadeNome:"Rotinas", horas:rot, rotinas:true});
   return out;
 }
 
@@ -3476,6 +3561,9 @@ const ST = {
   search:{},
   painelAlertaProjeto:"",   // filtro de projeto dos Alertas de prazo (Painel Geral)
   painelAlertaPortfolio:"", // filtro de portfólio (sessão) dos Alertas de prazo (Painel Geral)
+  agendaSemana:null,        // Agenda: segunda-feira da semana exibida (null = semana atual)
+  agendaSel:null,           // Agenda: atividade escolhida para "clicar e colocar"
+  agendaFoco:null,          // Agenda: célula que recebe o foco depois de gravar ("AAAA-MM-DD|minutos")
   carSlide:{},              // página atual de cada carrossel do Painel Geral (sprint, vencidos, reuniões, concluídas)
   horasSlide:0,             // slide atual do carrossel dos Dashboards de horas (Painel Geral)
   sprintSemanaOffset:0,     // semana do gráfico de ocupação do SPRINT (0 = corrente, -1 anterior, +1 próxima)
@@ -3762,6 +3850,7 @@ function camposExtrasResumoHtml(cfg,p,semEixo){
 const NAV=[
   {sec:"Visão geral"},
   {id:"painel",label:"Painel Geral",ic:ICONS.painel},
+  {id:"agenda",label:"Agenda",ic:ICONS.eventos},
   {portfolioSection:true},
   {sec:"Operação"},
   {id:"relatorios",label:"Relatórios",ic:ICONS.relatorios},
@@ -3868,10 +3957,10 @@ function render(){
   if(!(ST.view==="projeto" && ST.projTab==="reunioes")) ST.reuniaoId=null;
   renderNav();
   renderUserWidget();
-  const titles={painel:"Painel Geral",
+  const titles={painel:"Painel Geral",agenda:"Minha agenda",
     financeiro:"Controle Financeiro",relatorios:"Relatórios",
     equipe:"Equipe",config:"Configurações"};
-  const crumbs={painel:"Visão geral",financeiro:"Operação",relatorios:"Operação",equipe:"Operação",config:"Sistema"};
+  const crumbs={painel:"Visão geral",agenda:"Visão geral · só você vê",financeiro:"Operação",relatorios:"Operação",equipe:"Operação",config:"Sistema"};
   let title=titles[ST.view]||"Painel", crumb=crumbs[ST.view]||"";
   if(ST.view==="portfolio"){
     title=tituloSessao(ST.sessaoAtiva); crumb="Portfólio";
@@ -3896,6 +3985,7 @@ function render(){
   else if(ST.view==="relatorios") viewRelatorios(v);
   else if(ST.view==="equipe") viewEquipe(v);
   else if(ST.view==="config") viewConfig(v);
+  else if(ST.view==="agenda") viewAgenda(v);
 
   const localizacaoAtual=[ST.view,ST.projetoId,ST.sessaoAtiva,ST.projTab].join("|");
   const navegou=localizacaoAtual!==_ultimaLocalizacao;
@@ -4342,6 +4432,10 @@ function mciColunaHtml(){
 }
 
 /* ---- Metas Mensais: cartão, semana corrente (quadro) e visão completa ---- */
+/* BACKLOG: só no Backlog (meta sem semana) o texto pode ser escrito/editado; ao ir
+   para uma semana (arrastando ou pelo seletor) o texto fica fixo. Para corrigir,
+   arraste a meta de volta para o Backlog. */
+function metaTextoBloqueado(m){ return PAINEL_MIGRACAO_OK===true && +m.semana>=1 && +m.semana<=5; }
 /* SEMANA DO MÊS (Metas Mensais) — semanas de segunda a domingo, iguais às da SPRINT.
    A semana 1 de um mês é a que contém o dia 1º, mesmo que ele não caia numa
    segunda-feira (ex.: dez/2026 começa numa terça → semana 1 = 30/11 a 06/12).
@@ -4377,13 +4471,13 @@ function metaCartaoHtml(m,rank){
       ${extras?`<button type="button" class="mm-handle" data-id="${m.id}" aria-label="Prioridade ${rank.get(m.id)}: arraste para mudar a ordem (ou use as setas ↑ ↓)"
         title="Prioridade ${rank.get(m.id)} — arraste para mudar a ordem dentro da lista (ou use as setas ↑ ↓ com o foco aqui)"><span class="gr">⠿</span><span class="rk">${rank.get(m.id)}º</span></button>`:""}
       <input type="checkbox" class="mm-check" data-id="${m.id}" title="Marcar como concluída (vai para o histórico)" style="margin-top:8px;width:16px;height:16px;flex-shrink:0">
-      <textarea class="mm-meta auto-altura" data-id="${m.id}" rows="1" placeholder="Descreva a meta…">${esc(m.texto||"")}</textarea>
+      <textarea class="mm-meta auto-altura" data-id="${m.id}" rows="1" placeholder="Descreva a meta…" ${metaTextoBloqueado(m)?'readonly title="Texto fixo: a meta já foi para uma semana. Para editar, arraste-a de volta para o Backlog."':""}>${esc(m.texto||"")}</textarea>
       <button class="btn-icon del mm-rm" data-id="${m.id}" title="Excluir meta" style="flex-shrink:0">✕</button>
     </div>
     <div class="qd-meta-bot">
       <input type="month" class="mm-mes" data-id="${m.id}" value="${esc(m.mes||"")}" title="Mês da meta">
       ${extras?`<select class="mm-sem" data-id="${m.id}" title="Mover para outra semana do mês">
-        <option value="">Semana…</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${+m.semana===n?"selected":""}>Semana ${n}</option>`).join("")}</select>`:""}
+        <option value="">Backlog</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${+m.semana===n?"selected":""}>Semana ${n}</option>`).join("")}</select>`:""}
       ${META_RESP_OK===true?`<label class="qd-resp" style="flex:1 1 100%;margin-top:0"><span>👤 Responsável</span>
         <select class="mm-resp ${m.responsavelId?"":"vazio"}" data-id="${m.id}" title="Escolha quem é o responsável por esta meta">
           <option value="">— Selecionar responsável —</option>
@@ -4420,7 +4514,7 @@ function metasSemanaColunaHtml(){
   return `<section class="qd-col">
     <div class="qd-col-head"><div class="tit"><h4>🗓️ Metas Mensais</h4><span class="sub">${esc(fmtMesAno(mes))}${extras?" · semana "+sem:""}</span></div>
       ${seletor}
-      ${gestor&&METAS_MENSAIS_OK?`<button class="btn sm mm-add-sem" data-sem="${extras?sem:""}" title="Adicionar meta${extras?" nesta semana":""}">+ Meta</button>`:""}</div>
+      ${gestor&&METAS_MENSAIS_OK?`<button class="btn sm mm-add-sem" data-sem="" ${extras?'data-abrir-metas="1"':""} title="${extras?"Escrever uma nova meta no Backlog (abre a visão completa)":"Adicionar meta"}">+ Meta</button>`:""}</div>
     <div class="qd-scroll">${avisosMetasHtml()}
       <div class="mm-lista" data-sem="${extras?sem:""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rank)).join(""):`<div class="empty" style="padding:20px 10px"><span class="ic">🗓️</span><p>Nenhuma meta ${extras?"para a semana "+sem:"neste mês"}.</p></div>`}</div></div>
     <div class="qd-foot"><button class="btn ghost sm" id="qd-metas-full" title="Abre as Metas Mensais com todas as semanas, responsáveis e TAGs">🗓️ Ver Metas Mensais completas</button>
@@ -4441,24 +4535,28 @@ function metasColunaHtml(){
       ${meses.map(ym=>`<option value="${ym}" ${mesSel===ym?"selected":""}>${esc(fmtMesAno(ym))}</option>`).join("")}
       ${temSemMes?`<option value="sem" ${mesSel==="sem"?"selected":""}>Sem mês</option>`:""}
       <option value="todos" ${mesSel==="todos"?"selected":""}>Todos os meses</option></select>`;
-  const coluna=(n,titulo,itens)=>`<div class="qd-sem">
-      <div class="qd-sem-h"><b>${titulo}</b><span class="qd-cnt">${itens.length}</span>
-        ${gestor&&METAS_MENSAIS_OK?`<button class="btn sm mm-add-sem" data-sem="${n||""}" title="Adicionar uma meta ${n?"na "+titulo.toLowerCase():"sem semana definida"}">+</button>`:""}</div>
-      <div class="mm-lista qd-sem-b" data-sem="${n||""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rank)).join(""):`<div class="hint qd-vazio">Sem metas</div>`}</div>
-    </div>`;
+  const semAtualQd=(mesSel===mesAtualMetas())?semanaAtualDoMes():0;
+  const coluna=(n,titulo,itens)=>{
+    const backlog=extras&&!n;
+    return `<div class="qd-sem ${backlog?"qd-backlog":""} ${n&&n===semAtualQd?"qd-sem-atual":""}">
+      <div class="qd-sem-h"><b>${titulo}${n&&n===semAtualQd?" (atual)":""}</b><span class="qd-cnt">${itens.length}</span>
+        ${gestor&&METAS_MENSAIS_OK&&(backlog||!extras)?`<button class="btn sm mm-add-sem" data-sem="" title="Escrever uma nova meta no Backlog">+</button>`:""}</div>
+      ${backlog&&gestor?`<div class="qd-backlog-dica">Escreva as metas aqui e arraste ⠿ para a semana. Na semana, o texto fica fixo.</div>`:""}
+      <div class="mm-lista qd-sem-b" data-sem="${n||""}">${itens.length?itens.map(m=>metaCartaoHtml(m,rank)).join(""):`<div class="hint qd-vazio">${backlog?"Backlog vazio":"Sem metas"}${gestor&&extras?(backlog?"":" — arraste do Backlog"):""}</div>`}</div>
+    </div>`; };
   let colunas;
   if(extras){
     const semSem=visiveis.filter(m=>!(+m.semana>=1&&+m.semana<=5));
-    colunas=[1,2,3,4,5].map(n=>coluna(n,"Semana "+n,visiveis.filter(m=>+m.semana===n))).join("")
-      +((semSem.length||gestor)?coluna(0,"Sem semana",semSem):"");
+    colunas=((semSem.length||gestor)?coluna(0,"Backlog",semSem):"")
+      +[1,2,3,4,5].map(n=>coluna(n,"Semana "+n,visiveis.filter(m=>+m.semana===n))).join("");
   } else {
     colunas=coluna(0,"Metas do mês",visiveis);
   }
   return `<section class="qd-col">
     <div class="qd-col-head"><div class="tit"><h4>🗓️ Metas Mensais — todas as semanas</h4>
-      <span class="sub">${extras?(gestor?"arraste ⠿ para priorizar dentro da semana · ":"em ordem de prioridade · "):""}${gestor?"marque ao concluir → vai para o histórico":"dos seus projetos · definidas pelo Gestor"}</span></div>
+      <span class="sub">${extras?(gestor?"escreva no Backlog e arraste ⠿ para a semana (ou para priorizar) · ":"em ordem de prioridade · "):""}${gestor?"marque ao concluir → vai para o histórico":"dos seus projetos · definidas pelo Gestor"}</span></div>
       ${seletorMes}
-      ${gestor?`<button class="btn sm" id="mm-add" ${METAS_MENSAIS_OK?"":"disabled"} title="Adicionar meta sem semana definida">+ Adicionar meta</button>`:""}</div>
+      ${gestor?`<button class="btn sm" id="mm-add" ${METAS_MENSAIS_OK?"":"disabled"} title="Escrever uma nova meta no Backlog">+ Adicionar meta</button>`:""}</div>
     <div class="qd-scroll">${avisosMetasHtml()}<div class="qd-semanas">${colunas}</div></div>
     <div class="qd-foot"><button class="btn ghost sm" id="mm-hist">🕘 Histórico${hist.length?` (${hist.length})`:""}</button></div>
   </section>`;
@@ -4550,8 +4648,8 @@ function mciMdsPainelHtml(){
     <div class="card-pad"><div class="qd-resumo">
       <div class="qd-mini" data-vista="quadro"><h4>🎯 MCI</h4><div class="n">${mcis.length}</div>${lista(mcis,m=>esc(m.texto||"(sem descrição)"))}</div>
       <div class="qd-mini" data-vista="metas"><h4>🗓️ Metas do mês (${esc(fmtMesAno(mesAtual))})</h4><div class="n">${metasMes.length}</div>
-        <div class="qd-semchips">${[1,2,3,4,5].map(n=>`<span class="qd-chip" title="${dica("Semana "+n+(n===semAtual?" (atual)":""),doSem(n))}" ${n===semAtual?'style="outline:2px solid var(--accent);font-weight:700"':""}>S${n}${n===semAtual?" (atual)":""}: ${doSem(n).length}</span>`).join("")}${semSem.length?`<span class="qd-chip" style="background:var(--line-soft);color:var(--ink-soft)" title="${dica("Sem semana definida",semSem)}">s/ semana: ${semSem.length}</span>`:""}</div>
-        <div class="hint" style="margin-top:8px">Passe o cursor sobre a semana para ver as metas.</div></div>
+        <div class="qd-semchips">${semSem.length?`<span class="qd-chip qd-chip-backlog" title="${dica("Backlog (ainda sem semana)",semSem)}">Backlog: ${semSem.length}</span>`:""}${[1,2,3,4,5].map(n=>`<span class="qd-chip ${n===semAtual?"qd-chip-atual":""}" title="${dica("Semana "+n+(n===semAtual?" (atual)":""),doSem(n))}">S${n}${n===semAtual?" (atual)":""}: ${doSem(n).length}</span>`).join("")}</div>
+        <div class="qd-info"><span class="i" aria-hidden="true">i</span>Passe o cursor sobre a semana para ver as metas.</div></div>
       <div class="qd-mini" data-vista="quadro"><h4>📍 MDS</h4><div class="n">${mds.length}</div>${lista(mds,m=>{ const at=m.atividadeId?getAtividade(m.atividadeId):null; return esc(at?at.nome:(m.texto||"(sem descrição)")); })}</div>
     </div></div>
   </div>`;
@@ -5730,25 +5828,27 @@ function ocupacaoColabPeriodoHtml(per,planPer){
   const ex={}, pl={};
   execTodos.forEach(h=>{ if(h.colaboradorId) ex[h.colaboradorId]=(ex[h.colaboradorId]||0)+(+h.horas||0); });
   planPer.forEach(x=>{ pl[x.colaboradorId]=(pl[x.colaboradorId]||0)+x.horas; });
-  const ids=[...new Set([...Object.keys(ex),...Object.keys(pl)])].filter(id=>getColab(id))
+  const rt={}; colabsComRotinas(per.ini,per.fim).forEach(id=>{ rt[id]=rotinasHorasPeriodo(id,per.ini,per.fim); });   // Rotinas da Agenda pessoal
+  const ids=[...new Set([...Object.keys(ex),...Object.keys(pl),...Object.keys(rt)])].filter(id=>getColab(id))
     .filter(id=>!ehPerfilColaborador() || id===(USER.current&&USER.current.colabId))
-    .sort((a,b)=>Math.max(pl[b]||0,ex[b]||0)-Math.max(pl[a]||0,ex[a]||0));
+    .sort((a,b)=>Math.max((pl[b]||0)+(rt[b]||0),ex[b]||0)-Math.max((pl[a]||0)+(rt[a]||0),ex[a]||0));
   if(!ids.length) return `<div class="empty" style="padding:22px"><p>Sem horas no período.</p></div>`;
-  const escala=Math.max(cap,...ids.map(id=>Math.max(ex[id]||0,pl[id]||0)))||1;
+  const escala=Math.max(cap,...ids.map(id=>Math.max(ex[id]||0,(pl[id]||0)+(rt[id]||0))))||1;
   return ids.map(id=>{
-    const e=ex[id]||0, p=pl[id]||0, oc=cap?p/cap*100:0;
+    const e=ex[id]||0, p=pl[id]||0, r=rt[id]||0, oc=cap?(p+r)/cap*100:0;
     const cor=oc>100.01?"var(--danger)":oc>=80?"var(--warn)":"var(--ok)";
     const sel=ST.dashColab===id;
     return `<div style="display:grid;grid-template-columns:minmax(120px,200px) 1fr auto;gap:6px 14px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line-soft);${sel?"background:var(--accent-soft)":""}">
       <a data-dash-colab="${esc(id)}" style="cursor:pointer;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${sel?"Remover o filtro":"Filtrar os gráficos por "+esc(nomeColab(id))}">${sel?"✓ ":""}${esc(nomeColab(id))}</a>
-      <div style="position:relative;height:14px;background:var(--line-soft);border-radius:5px;overflow:hidden" title="Executado: ${fmtH(e)}\nPlanejado: ${fmtH(p)}\nCapacidade: ${fmtH(cap)}">
+      <div style="position:relative;height:14px;background:var(--line-soft);border-radius:5px;overflow:hidden" title="Executado: ${fmtH(e)}\nPlanejado: ${fmtH(p)}${r?"\nRotinas: "+fmtH(r):""}\nCapacidade: ${fmtH(cap)}">
         <div style="position:absolute;left:0;top:0;bottom:0;width:${p/escala*100}%;background:${cor};opacity:.35"></div>
+        <div style="position:absolute;left:${p/escala*100}%;top:0;bottom:0;width:${r/escala*100}%;background:${COR_ROTINAS};opacity:.55"></div>
         <div style="position:absolute;left:0;top:3px;bottom:3px;width:${e/escala*100}%;background:var(--info);border-radius:3px"></div>
         <div style="position:absolute;top:0;bottom:0;left:calc(${cap/escala*100}% - 1px);width:2px;background:var(--ink)"></div>
       </div>
-      <div style="font-size:11.5px;color:var(--ink-soft);white-space:nowrap"><b style="color:var(--info)">${fmtNum(e,1)} h</b> exec. · ${fmtNum(p,1)} h plan. · <b style="color:${cor}">${fmtNum(oc,0)}%</b> ocupação</div>
+      <div style="font-size:11.5px;color:var(--ink-soft);white-space:nowrap"><b style="color:var(--info)">${fmtNum(e,1)} h</b> exec. · ${fmtNum(p,1)} h plan.${r>0.04?` · <span style="color:${COR_ROTINAS}">${fmtNum(r,1)} h rotinas</span>`:""} · <b style="color:${cor}">${fmtNum(oc,0)}%</b> ocupação</div>
     </div>`;
-  }).join("")+`<div style="font-size:11.5px;color:var(--ink-faint);margin-top:8px">Azul = executado · barra clara = planejado · │ capacidade do período (${fmtH(cap)}) · ocupação = planejado ÷ capacidade</div>`;
+  }).join("")+`<div style="font-size:11.5px;color:var(--ink-faint);margin-top:8px">Azul = executado · barra clara = planejado · roxo = rotinas (agenda pessoal) · │ capacidade do período (${fmtH(cap)}) · ocupação = (planejado + rotinas) ÷ capacidade</div>`;
 }
 /* detalhe de um projeto a partir do dashboard */
 function abrirDetalheProjetoDash(pid){
@@ -7026,14 +7126,16 @@ function calendarioOcupacaoEquipeHtml(pessoas,mk,mapa){
     const dow=new Date(y,m-1,d).getDay();
     const isWeekend=(dow===0||dow===6);
     const isToday=mk===hojeMk&&d===hojeDia;
-    const porPessoa=pessoas.map(pe=>({pe,horas:(mapa[pe.id]&&mapa[pe.id][ymd])||0})).filter(x=>x.horas>0.001);
-    const totalDia=porPessoa.reduce((s,x)=>s+x.horas,0);
+    const rotDia=pessoas.reduce((s,pe)=>s+rotinasHorasDia(pe.id,ymd),0);
+    const porPessoa=pessoas.map(pe=>({pe,horas:Math.max(0,((mapa[pe.id]&&mapa[pe.id][ymd])||0)-rotinasHorasDia(pe.id,ymd))})).filter(x=>x.horas>0.001);
+    const totalDia=porPessoa.reduce((s,x)=>s+x.horas,0)+rotDia;
     const borda=isToday?"outline:2px solid var(--accent);":"";
     const clique=(!isWeekend&&totalDia>0)?`data-ocup-day-eq="${ymd}"`:"";
     const cursor=(!isWeekend&&totalDia>0)?"cursor:pointer":"";
-    const barras=(!isWeekend&&porPessoa.length)
+    const barras=(!isWeekend&&(porPessoa.length||rotDia>0.001))
       ?`<div style="display:flex;width:100%;height:6px;border-radius:3px;overflow:hidden;margin-top:3px">`+
         porPessoa.map(x=>`<div style="flex:${x.horas} 0 0;background:${cores[x.pe.id]}" title="${esc(x.pe.nome)}: ${fmtNum(x.horas,1)}h"></div>`).join("")+
+        (rotDia>0.001?`<div style="flex:${rotDia} 0 0;background:${COR_ROTINAS}" title="Rotinas: ${fmtNum(rotDia,1)}h"></div>`:"")+
         `</div>`
       :"";
     const bg=isWeekend?"#f4f6fb":"#fff";
@@ -7047,6 +7149,7 @@ function calendarioOcupacaoEquipeHtml(pessoas,mk,mapa){
   h+=`</div>`;
   h+=`<div class="legend" style="margin-top:14px">`+
     pessoas.map(pe=>`<div class="it"><span class="sw" style="background:${cores[pe.id]}"></span>${esc(pe.nome)}</div>`).join("")+
+    `<div class="it"><span class="sw" style="background:${COR_ROTINAS}"></span>Rotinas (agenda pessoal)</div>`+
     `</div>`;
   h+=`<div style="margin-top:10px;font-size:11.5px;color:var(--ink-faint)">Cada barra é dividida proporcionalmente às horas de cada colaborador naquele dia. Clique num dia com alocação para ver o detalhamento.</div>`;
   return h;
@@ -7112,10 +7215,12 @@ function calendarioOcupacaoHtml(pessoa,mk,mapa){
     const borda=isToday?"outline:2px solid var(--accent);":"";
     const clique=(!isWeekend&&horas>0)?`data-ocup-day="${ymd}"`:"";
     const cursor=(!isWeekend&&horas>0)?"cursor:pointer":"";
-    const tit=isWeekend?"Fim de semana":(horas>0?fmtH(horas)+" de "+CAPACIDADE_DIARIA_PADRAO+"h":"Sem alocação");
+    const rotD=rotinasHorasDia(pessoa.id,ymd);
+    const tit=isWeekend?"Fim de semana":(horas>0?fmtH(horas)+" de "+CAPACIDADE_DIARIA_PADRAO+"h"+(rotD>0?" (inclui "+fmtH(rotD)+" de rotinas)":""):"Sem alocação");
     h+=`<div ${clique} style="aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:6px;background:${bg};color:${color};${borda}${cursor};font-size:11px" title="${esc(tit)}">
       <div style="font-weight:700">${d}</div>
       ${!isWeekend&&horas>0?`<div style="font-size:9.5px">${fmtNum(horas,1)}h</div>`:""}
+      ${!isWeekend&&rotD>0?`<div style="width:60%;height:3px;border-radius:2px;background:${COR_ROTINAS};margin-top:1px"></div>`:""}
     </div>`;
   }
   h+=`</div>
@@ -7124,6 +7229,7 @@ function calendarioOcupacaoHtml(pessoa,mk,mapa){
     <div class="it"><span class="sw" style="background:#e3ebf8"></span>Livre (&lt;70%)</div>
     <div class="it"><span class="sw" style="background:#fbefdb"></span>Quase cheio</div>
     <div class="it"><span class="sw" style="background:#fbe6e5"></span>Agenda cheia</div>
+    <div class="it"><span class="sw" style="background:${COR_ROTINAS}"></span>Rotinas (agenda pessoal)</div>
   </div>
   <div style="margin-top:10px;font-size:11.5px;color:var(--ink-faint)">Clique num dia com alocação para ver o detalhamento por projeto/atividade.</div>`;
   return h;
@@ -7140,7 +7246,7 @@ function mostrarDetalheOcupacaoDia(pessoa,dia){
       <div style="margin-bottom:10px;font-size:13px;color:var(--ink-soft)">Total alocado: <b style="color:var(--ink)">${fmtH(total)}</b> de ${CAPACIDADE_DIARIA_PADRAO}h de capacidade.</div>
       ${detalhes.length?detalhes.map(d=>`
         <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:12.5px">
-          <div><div style="font-weight:600">${esc(d.atividadeNome)}</div><div style="color:var(--ink-faint)">${esc(d.projetoNome)}</div></div>
+          <div><div style="font-weight:600;${d.rotinas?"color:"+COR_ROTINAS:""}">${esc(d.atividadeNome)}</div><div style="color:var(--ink-faint)">${esc(d.projetoNome)}</div></div>
           <div style="font-weight:700">${fmtH(d.horas)}</div></div>`).join("")
         :`<p style="color:var(--ink-faint);font-size:13px">Nenhuma alocação neste dia.</p>`}
     </div>
@@ -7148,6 +7254,311 @@ function mostrarDetalheOcupacaoDia(pessoa,dia){
   </div></div>`;
   $("#od-x").onclick=closeModal;
   $("#od-close").onclick=closeModal;
+}
+
+/* ============================================================
+   AGENDA PESSOAL (sessão "Agenda", em Visão geral)
+   - Cada pessoa vê SÓ a própria agenda: a tabela agenda_blocos tem regra RLS
+     colaborador_id = auth.uid() (nem o Gestor enxerga a agenda dos outros).
+   - Grade semanal em blocos de 30 min: escrever numa célula bloqueia o horário
+     (reunião fixa, deslocamento, almoço, compromisso…).
+   - Quadro "Minhas atividades da semana": arraste uma atividade para a grade (ou
+     clique nela e depois no horário) para distribuí-la ao longo da semana.
+   - Ocupação da equipe: os bloqueios escritos à mão entram como "Rotinas" (roxo),
+     só com o TOTAL de horas por dia (view agenda_ocupacao) — o texto nunca sai da
+     agenda da pessoa. As atividades arrastadas NÃO somam de novo: elas já contam
+     como horas planejadas da atividade; na agenda só ganham dia e horário.
+   ============================================================ */
+const COR_ROTINAS="#8a5cc2";
+const AGENDA={ok:null, carregado:false, blocos:[], ocup:{}};
+const SQL_AGENDA=`-- AGENDA PESSOAL: rode uma vez no SQL Editor do Supabase
+create table if not exists public.agenda_blocos (
+  id uuid primary key default gen_random_uuid(),
+  colaborador_id uuid not null default auth.uid(),
+  data date not null,
+  inicio smallint not null check (inicio >= 0 and inicio < 1440 and inicio % 30 = 0),
+  texto text,
+  atividade_id text,
+  criado_em timestamptz not null default now(),
+  unique (colaborador_id, data, inicio)
+);
+alter table public.agenda_blocos enable row level security;
+drop policy if exists agenda_somente_dono on public.agenda_blocos;
+create policy agenda_somente_dono on public.agenda_blocos for all to authenticated
+  using (colaborador_id = auth.uid()) with check (colaborador_id = auth.uid());
+grant select, insert, update, delete on public.agenda_blocos to authenticated;
+-- "Rotinas" na ocupação da equipe: só o total de horas por pessoa e dia, sem o texto
+create or replace view public.agenda_ocupacao as
+  select colaborador_id, data, count(*) * 0.5 as horas
+  from public.agenda_blocos
+  where atividade_id is null
+  group by colaborador_id, data;
+revoke all on public.agenda_ocupacao from anon;
+grant select on public.agenda_ocupacao to authenticated;`;
+function agendaMeuId(){ return (USER.current&&USER.current.colabId)||null; }
+async function carregarAgenda(){
+  const me=agendaMeuId();
+  AGENDA.carregado=true;
+  if(me){
+    try{
+      AGENDA.blocos=toCamel(await sbFetch("agenda_blocos?select=*&"+qsEq("colaborador_id",me)+"&data=gte."+addDays(todayStr(),-180)+"&order=data.asc,inicio.asc"))||[];
+      AGENDA.ok=true;
+    }catch(e){
+      console.warn("[PMO] tabela agenda_blocos indisponível:",e.message||e);
+      AGENDA.ok=false; AGENDA.blocos=[];
+    }
+  }
+  try{
+    const rows=toCamel(await sbFetch("agenda_ocupacao?select=*&data=gte."+addDays(todayStr(),-400)))||[];
+    AGENDA.ocup={};
+    rows.forEach(r=>{ const m=AGENDA.ocup[r.colaboradorId]||(AGENDA.ocup[r.colaboradorId]={}); m[r.data]=(m[r.data]||0)+(+r.horas||0); });
+  }catch(e){ AGENDA.ocup={}; }
+  agendaRecalcularMinhaOcupacao();
+}
+/* as próprias rotinas são recalculadas na hora (sem esperar recarregar a view) */
+function agendaRecalcularMinhaOcupacao(){
+  const me=agendaMeuId(); if(!me||AGENDA.ok!==true) return;
+  const m={}; AGENDA.blocos.forEach(b=>{ if(!b.atividadeId) m[b.data]=(m[b.data]||0)+0.5; });
+  AGENDA.ocup[me]=m;
+}
+function rotinasHorasDia(cid,dia){ const m=AGENDA.ocup[cid]; return (m&&m[dia])||0; }
+function rotinasHorasPeriodo(cid,ini,fim){ const m=AGENDA.ocup[cid]; if(!m) return 0; let t=0; for(const d in m) if(d>=ini&&d<=fim) t+=m[d]; return t; }
+function colabsComRotinas(ini,fim){ return Object.keys(AGENDA.ocup).filter(cid=>rotinasHorasPeriodo(cid,ini,fim)>0.0001); }
+
+const AG_LS="pmo_agenda_pref";
+function agendaPrefs(){
+  let p={}; try{ p=JSON.parse(localStorage.getItem(AG_LS)||"{}")||{}; }catch(_){}
+  const ini=Number.isInteger(p.ini)?p.ini:7, fim=Number.isInteger(p.fim)&&p.fim>ini?p.fim:19;
+  return {ini, fim, fds:!!p.fds, dur:[1,2,3,4,6,8].includes(+p.dur)?+p.dur:1};
+}
+function salvarAgendaPrefs(pr){ try{ localStorage.setItem(AG_LS,JSON.stringify(pr)); }catch(_){} }
+const agHHMM=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+const AG_DIAS=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+function agendaBlocoEm(d,m){ return AGENDA.blocos.find(b=>b.data===d && +b.inicio===+m); }
+/* horários livres consecutivos a partir de (d,m), no mesmo dia, até n blocos */
+function agendaLivres(d,m,n){ const out=[]; for(let x=m; x<1440 && out.length<n; x+=30){ if(agendaBlocoEm(d,x)) break; out.push(x); } return out; }
+function agendaSemBanco(){
+  toast("A Agenda ainda não está ativa no banco. "+(isGestor()?"Rode o SQL que aparece no topo da Agenda.":"Peça ao Gestor para ativá-la no Supabase."));
+}
+async function agendaGravar(novos){
+  if(AGENDA.ok!==true){ agendaSemBanco(); return false; }
+  const me=agendaMeuId();
+  const rows=novos.map(n=>({id:uid(),colaborador_id:me,data:n.data,inicio:n.inicio,texto:n.texto||null,atividade_id:n.atividadeId||null}));
+  try{
+    const r=await sbUpsert("agenda_blocos",rows,{onConflict:"colaborador_id,data,inicio"});
+    const salvos=toCamel(Array.isArray(r)&&r.length?r:rows);
+    salvos.forEach(x=>{ x.inicio=+x.inicio; AGENDA.blocos=AGENDA.blocos.filter(b=>!(b.data===x.data&&+b.inicio===x.inicio)); AGENDA.blocos.push(x); });
+    agendaRecalcularMinhaOcupacao();
+    return true;
+  }catch(e){ toast("Não foi possível salvar na agenda: "+(e.message||e)); return false; }
+}
+async function agendaExcluir(ids){
+  if(!ids.length) return true;
+  if(AGENDA.ok!==true){ agendaSemBanco(); return false; }
+  try{
+    await sbDeleteWhere("agenda_blocos","id=in.("+ids.map(encodeURIComponent).join(",")+")");
+    AGENDA.blocos=AGENDA.blocos.filter(b=>!ids.includes(b.id));
+    agendaRecalcularMinhaOcupacao();
+    return true;
+  }catch(e){ toast("Não foi possível apagar da agenda: "+(e.message||e)); return false; }
+}
+async function agendaSalvarTexto(d,m,val){
+  val=String(val||"").trim();
+  const b=agendaBlocoEm(d,m);
+  if(b){
+    if(!val) await agendaExcluir([b.id]);
+    else if(val!==(b.texto||"")){
+      try{ await sbUpdate("agenda_blocos",b.id,{texto:val}); b.texto=val; }
+      catch(e){ toast("Não foi possível salvar na agenda: "+(e.message||e)); }
+    }
+  } else if(val){
+    const livres=agendaLivres(d,m,agendaPrefs().dur);
+    if(await agendaGravar(livres.map(x=>({data:d,inicio:x,texto:val})))) ST.agendaFoco=d+"|"+(m+30*livres.length);
+  }
+  if(ST.view==="agenda") render();
+}
+async function agendaColocarAtividade(aid,d,m){
+  const a=getAtividade(aid);
+  const livres=agendaLivres(d,m,agendaPrefs().dur);
+  if(!livres.length){ toast("Esse horário já está ocupado."); return; }
+  await agendaGravar(livres.map(x=>({data:d,inicio:x,texto:a?a.nome:"Atividade",atividadeId:aid})));
+  if(ST.view==="agenda") render();
+}
+async function agendaMoverBloco(id,d,m){
+  const b=AGENDA.blocos.find(x=>x.id===id); if(!b) return;
+  if(b.data===d && +b.inicio===+m) return;
+  if(agendaBlocoEm(d,m)){ toast("Esse horário já está ocupado."); return; }
+  try{ await sbUpdate("agenda_blocos",id,{data:d,inicio:m}); b.data=d; b.inicio=+m; agendaRecalcularMinhaOcupacao(); }
+  catch(e){ toast("Não foi possível mover: "+(e.message||e)); }
+  if(ST.view==="agenda") render();
+}
+/* copia os bloqueios escritos à mão (rotinas) da semana anterior para os horários livres desta */
+async function agendaRepetirSemanaAnterior(seg){
+  const ant=addDays(seg,-7), fimAnt=addDays(seg,-1);
+  const novos=AGENDA.blocos.filter(b=>!b.atividadeId && b.data>=ant && b.data<=fimAnt)
+    .map(b=>({data:addDays(b.data,7),inicio:+b.inicio,texto:b.texto}))
+    .filter(n=>!agendaBlocoEm(n.data,n.inicio));
+  if(!novos.length){ toast("Nada para repetir: a semana anterior não tem rotinas, ou os horários já estão ocupados."); return; }
+  if(await agendaGravar(novos)) toast(`${novos.length} bloco(s) de rotina copiados da semana anterior.`);
+  render();
+}
+
+function viewAgenda(v){
+  const me=agendaMeuId();
+  if(!me){ v.innerHTML=`<div class="card"><div class="empty"><span class="ic">📅</span><h3>Agenda pessoal</h3><p>Entre com o seu usuário para usar a agenda.</p></div></div>`; return; }
+  if(!AGENDA.carregado){
+    v.innerHTML=`<div class="card"><div class="empty"><span class="ic">📅</span><p>Carregando a sua agenda…</p></div></div>`;
+    carregarAgenda().then(()=>{ if(ST.view==="agenda") render(); });
+    return;
+  }
+  const pref=agendaPrefs();
+  const semAtual=limitesSemanaCorrente().ini;
+  const seg=ST.agendaSemana||semAtual, dom=addDays(seg,6), hoje=todayStr();
+  const dias=Array.from({length:pref.fds?7:5},(_,i)=>addDays(seg,i));
+  const slots=[]; for(let m=pref.ini*60;m<pref.fim*60;m+=30) slots.push(m);
+  const ch=(d,m)=>d+"|"+m;
+  const blocosSemana=AGENDA.blocos.filter(b=>b.data>=seg&&b.data<=dom);
+  const mapa={}; blocosSemana.forEach(b=>{ mapa[ch(b.data,+b.inicio)]=b; });
+
+  // atividades da pessoa na semana (mesma regra da ocupação semanal: horas restantes da semana)
+  const base=ocupacaoSemanalPessoasBase(seg).find(x=>String(x.id)===String(me));
+  const agPorAtiv={}; blocosSemana.forEach(b=>{ if(b.atividadeId) agPorAtiv[b.atividadeId]=(agPorAtiv[b.atividadeId]||0)+0.5; });
+  const lm={};
+  (base?base.porAtividade:[]).forEach(x=>{ if(!x.atividadeId||x.projetoId===PROJETO_OUTROS) return;
+    const l=lm[x.atividadeId]||(lm[x.atividadeId]={atividadeId:x.atividadeId,projetoId:x.projetoId,horas:0,atrasada:x.atrasada,foraSprint:x.foraSprint}); l.horas+=x.horas; });
+  Object.keys(agPorAtiv).forEach(aid=>{ if(!lm[aid]){ const a=getAtividade(aid); lm[aid]={atividadeId:aid,projetoId:a?a.projetoId:null,horas:0}; } });
+  const linhas=Object.values(lm).map(l=>({...l,a:getAtividade(l.atividadeId)}))
+    .sort((x,y)=>((x.a&&x.a.dataFimPrev)||"9999").localeCompare((y.a&&y.a.dataFimPrev)||"9999")||String(x.a?x.a.nome:"").localeCompare(String(y.a?y.a.nome:""),"pt-BR"));
+  const projIds=[...new Set([...linhas.map(l=>l.projetoId),...blocosSemana.map(b=>{ const a=b.atividadeId&&getAtividade(b.atividadeId); return a?a.projetoId:null; })].filter(Boolean))];
+  const corProj=pid=>{ const i=projIds.indexOf(pid); return i<0?"#7a8aa8":PALETTE[i%PALETTE.length]; };
+  if(ST.agendaSel && !lm[ST.agendaSel]) ST.agendaSel=null;
+
+  // resumo da semana
+  const rot=blocosSemana.filter(b=>!b.atividadeId).length*0.5;
+  const agTot=Object.values(agPorAtiv).reduce((t,h)=>t+h,0);
+  const prevTot=linhas.filter(l=>!l.foraSprint).reduce((t,l)=>t+l.horas,0);
+  const exec=base?(base.executado||0):0;
+  const cap=capacidadeSemanalPessoa(me,seg);
+  const carga=exec+rot+prevTot, pctOc=cap>0?Math.round(carga/cap*100):0;
+  const corOc=pctOc>=OCUP_LIMITE*100?"var(--danger)":pctOc>=OCUP_ALERTA*100?"var(--warn)":"var(--ok)";
+  const horasDia=d=>blocosSemana.filter(b=>b.data===d).length*0.5;
+
+  const cel=(d,m)=>{
+    const b=mapa[ch(d,m)], ant=mapa[ch(d,m-30)];
+    const cont=!!(b&&ant&&((b.atividadeId&&ant.atividadeId===b.atividadeId)||(!b.atividadeId&&!ant.atividadeId&&(ant.texto||"")===(b.texto||""))));
+    const cls=["ag-cel"]; if(d===hoje) cls.push("ag-hoje"); if(cont) cls.push("ag-cont"); if(m%60===0) cls.push("ag-hcheia");
+    const rot=`${AG_DIAS[new Date(d+"T00:00:00").getDay()]} ${fmtDate(d)} ${agHHMM(m)}`;
+    if(!b) return `<td class="${cls.join(" ")} ag-livre" data-d="${d}" data-m="${m}"><input class="ag-inp" data-d="${d}" data-m="${m}" aria-label="${rot}" autocomplete="off"></td>`;
+    if(b.atividadeId){
+      const a=getAtividade(b.atividadeId), pj=a?getProjeto(a.projetoId):null;
+      const nome=a?a.nome:(b.texto||"(atividade excluída)");
+      const tit=`${nome}${pj?" — "+rotuloProjeto(pj):""}\n${rot}\nArraste para outro horário · duplo clique abre a atividade`;
+      return `<td class="${cls.join(" ")} ag-atv" data-d="${d}" data-m="${m}" data-bloco="${esc(b.id)}" style="--c:${corProj(a?a.projetoId:null)}">
+        <div class="ag-chip" draggable="true" data-arrasta-bloco="${esc(b.id)}" data-abrir-ativ="${esc(b.atividadeId)}" title="${esc(tit)}">${cont?"":`<b>${esc(nome)}</b>${pj&&pj.codigo?` <small>${esc(pj.codigo)}</small>`:""}`}</div>
+        <button type="button" class="ag-x" data-ag-del="${esc(b.id)}" title="Tirar este horário da agenda" aria-label="Tirar da agenda">✕</button></td>`;
+    }
+    return `<td class="${cls.join(" ")} ag-rot" data-d="${d}" data-m="${m}" data-bloco="${esc(b.id)}">
+      <span class="ag-h" draggable="true" data-arrasta-bloco="${esc(b.id)}" title="Arrastar para outro horário">⠿</span>
+      <input class="ag-inp" data-d="${d}" data-m="${m}" value="${esc(b.texto||"")}" aria-label="${rot}" autocomplete="off" title="${esc(b.texto||"")} — apague o texto para liberar o horário"></td>`;
+  };
+  const durOpts=[[1,"30 min"],[2,"1 h"],[3,"1h30"],[4,"2 h"],[6,"3 h"],[8,"4 h"]];
+  const avisoSql=AGENDA.ok===false?(isGestor()?`<details class="form-err" style="display:block;margin-bottom:12px" open>
+      <summary style="cursor:pointer;font-weight:600">⚙️ Falta criar a Agenda no Supabase — rode este SQL uma vez e recarregue a página</summary>
+      <code style="user-select:all;white-space:pre-wrap;display:block;margin-top:6px;font-size:11.5px">${esc(SQL_AGENDA)}</code></details>`
+    :`<div class="form-err" style="display:block;margin-bottom:12px">A Agenda ainda não foi ativada no banco. Peça ao Gestor para rodar o SQL da Agenda no Supabase.</div>`):"";
+  const selA=ST.agendaSel?getAtividade(ST.agendaSel):null;
+
+  v.innerHTML=`
+  <div class="help-banner"><span>🔒</span><span><b>Só você vê esta agenda.</b> Escreva num horário para bloqueá-lo (reunião fixa, deslocamento, almoço…) — esses bloqueios entram na ocupação da equipe como <b style="color:${COR_ROTINAS}">Rotinas</b>, só com o total de horas, sem o texto. Arraste as suas atividades do quadro de baixo para distribuí-las pela semana; elas já contam como horas planejadas, então não somam de novo.</span></div>
+  ${avisoSql}
+  <div class="toolbar ag-toolbar">
+    <button class="btn ghost sm" id="ag-prev" title="Semana anterior">◀</button>
+    <b style="font-size:14px">${fmtDate(seg)} a ${fmtDate(dom)}</b>${seg===semAtual?` <span class="hint">(semana atual)</span>`:""}
+    <button class="btn ghost sm" id="ag-next" title="Próxima semana">▶</button>
+    ${seg!==semAtual?`<button class="btn ghost sm" id="ag-hoje">Semana atual</button>`:""}
+    <div class="spacer"></div>
+    <div class="field-inline">Ao escrever ou soltar, ocupar <select class="select" id="ag-dur">${durOpts.map(([n,t])=>`<option value="${n}" ${pref.dur===n?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="field-inline">Das <select class="select" id="ag-ini">${Array.from({length:24},(_,h)=>`<option value="${h}" ${pref.ini===h?"selected":""}>${pad(h)}h</option>`).join("")}</select>
+      às <select class="select" id="ag-fim">${Array.from({length:24},(_,h)=>h+1).map(h=>`<option value="${h}" ${pref.fim===h?"selected":""}>${pad(h)}h</option>`).join("")}</select></div>
+    <label class="field-inline" style="cursor:pointer"><input type="checkbox" id="ag-fds" ${pref.fds?"checked":""}> Fim de semana</label>
+    <button class="btn ghost sm" id="ag-repetir" title="Copia os bloqueios (rotinas) da semana anterior para os horários livres desta semana">↻ Repetir rotinas da semana anterior</button>
+  </div>
+  <div class="ag-resumo">
+    <div><span class="ag-sw" style="background:${COR_ROTINAS}"></span>Rotinas (bloqueios): <b>${fmtNum(rot,1)} h</b></div>
+    <div><span class="ag-sw" style="background:var(--accent)"></span>Atividades na agenda: <b>${fmtNum(agTot,1)} h</b> de ${fmtNum(prevTot,1)} h previstas na semana</div>
+    ${exec>0.04?`<div><span class="ag-sw" style="background:var(--info)"></span>Já executadas: <b>${fmtNum(exec,1)} h</b></div>`:""}
+    <div>Ocupação real: <b style="color:${corOc}">${pctOc}%</b> de ${fmtNum(cap,1)} h <span class="hint">(executadas + rotinas + previstas)</span></div>
+  </div>
+  ${selA?`<div class="ag-sel-banner">👉 Clique num horário livre para colocar <b>${esc(selA.nome)}</b> (${durOpts.find(x=>x[0]===pref.dur)[1]} por clique). <button class="btn ghost sm" id="ag-sel-cancel">Cancelar</button></div>`:""}
+  <div class="card table-wrap ag-wrap ${selA?"ag-modo-colocar":""}"><table class="ag-grid">
+    <thead><tr><th class="ag-hora">Hora</th>${dias.map(d=>{ const h=horasDia(d); return `<th class="${d===hoje?"ag-hoje":""}">${AG_DIAS[new Date(d+"T00:00:00").getDay()]} ${fmtDate(d).slice(0,5)}<div class="ag-tot">${h?fmtNum(h,1)+" h ocupadas":"livre"}</div></th>`; }).join("")}</tr></thead>
+    <tbody>${slots.map(m=>`<tr><td class="ag-hora ${m%60===0?"ag-hcheia":""}">${m%60===0?agHHMM(m):`<span style="opacity:.55">${agHHMM(m)}</span>`}</td>${dias.map(d=>cel(d,m)).join("")}</tr>`).join("")}</tbody>
+  </table></div>
+
+  <div class="section-title" style="margin-top:22px">Minhas atividades da semana</div>
+  <div class="card table-wrap"><table class="ag-ativs">
+    <thead><tr><th style="width:28px"></th><th>Projeto</th><th>Atividade</th><th>Prazo</th><th class="num">Previstas na semana</th><th class="num">Na agenda</th><th class="num">A distribuir</th><th style="width:40px"></th></tr></thead>
+    <tbody>${linhas.length?linhas.map(l=>{
+      const a=l.a, pj=getProjeto(l.projetoId), ag=agPorAtiv[l.atividadeId]||0, falta=Math.max(0,l.horas-ag);
+      return `<tr class="ag-lin ${ST.agendaSel===l.atividadeId?"sel":""}" draggable="true" data-arrasta-ativ="${esc(l.atividadeId)}" title="Arraste para um horário da agenda — ou clique aqui e depois no horário">
+        <td class="ag-grip">⠿</td>
+        <td><span class="ag-sw" style="background:${corProj(l.projetoId)}"></span>${pj?esc(pj.codigo||pj.nome):"—"}</td>
+        <td style="font-weight:600">${esc(a?a.nome:"(atividade excluída)")}${l.atrasada?` <span class="badge b-danger">atrasada</span>`:""}${l.foraSprint?` <span class="badge b-warn" title="Atrasada fora da sprint: não soma na carga da semana">fora da sprint</span>`:""}</td>
+        <td class="nowrap">${a&&a.dataFimPrev?fmtDate(a.dataFimPrev):"—"}</td>
+        <td class="num">${fmtNum(l.horas,1)} h</td>
+        <td class="num">${fmtNum(ag,1)} h</td>
+        <td class="num">${falta>0.04?`<b style="color:var(--warn)">${fmtNum(falta,1)} h</b>`:`<span style="color:var(--ok)">✓</span>`}</td>
+        <td>${a?`<button class="btn-icon" data-ag-editar="${esc(l.atividadeId)}" title="Abrir a atividade para ajuste">✎</button>`:""}</td></tr>`; }).join("")
+      :`<tr><td colspan="8" style="padding:18px;text-align:center;color:var(--ink-faint)">Nenhuma atividade sua com horas previstas nesta semana.</td></tr>`}</tbody>
+  </table></div>`;
+
+  // navegação e preferências
+  const irSemana=n=>{ ST.agendaSemana=addDays(seg,7*n); render(); };
+  $("#ag-prev").onclick=()=>irSemana(-1);
+  $("#ag-next").onclick=()=>irSemana(1);
+  if($("#ag-hoje")) $("#ag-hoje").onclick=()=>{ ST.agendaSemana=null; render(); };
+  const setPref=k=>e=>{ const pr=agendaPrefs(); pr[k]=e.target.type==="checkbox"?e.target.checked:+e.target.value; if(pr.fim<=pr.ini) pr.fim=Math.min(24,pr.ini+1); salvarAgendaPrefs(pr); render(); };
+  $("#ag-dur").onchange=setPref("dur"); $("#ag-ini").onchange=setPref("ini"); $("#ag-fim").onchange=setPref("fim"); $("#ag-fds").onchange=setPref("fds");
+  $("#ag-repetir").onclick=()=>agendaRepetirSemanaAnterior(seg);
+  if($("#ag-sel-cancel")) $("#ag-sel-cancel").onclick=()=>{ ST.agendaSel=null; render(); };
+
+  // escrever nas células (Enter grava e desce; Esc desfaz)
+  v.querySelectorAll(".ag-inp").forEach(inp=>{
+    inp.addEventListener("keydown",e=>{
+      if(e.key==="Enter"){ e.preventDefault(); if(inp.value===inp.defaultValue) ST.agendaFoco=inp.dataset.d+"|"+(+inp.dataset.m+30); inp.blur(); if(inp.value===inp.defaultValue) render(); }
+      else if(e.key==="Escape"){ inp.value=inp.defaultValue; inp.blur(); }
+    });
+    inp.addEventListener("change",()=>agendaSalvarTexto(inp.dataset.d,+inp.dataset.m,inp.value));
+  });
+  v.querySelectorAll("[data-ag-del]").forEach(b=>b.onclick=async e=>{ e.stopPropagation(); await agendaExcluir([b.dataset.agDel]); render(); });
+  v.querySelectorAll("[data-abrir-ativ]").forEach(el=>el.ondblclick=()=>abrirAtividadeParaAjuste(el.dataset.abrirAtiv,{semPredecessoras:true}));
+  v.querySelectorAll("[data-ag-editar]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); abrirAtividadeParaAjuste(b.dataset.agEditar,{semPredecessoras:true}); });
+
+  // arrastar e soltar: atividade (quadro de baixo) → horário; bloco → outro horário
+  let arrasto=null;
+  const iniciar=(el,info,efeito)=>{
+    el.addEventListener("dragstart",e=>{ arrasto=info; e.dataTransfer.effectAllowed=efeito; try{ e.dataTransfer.setData("text/plain",info.tipo+":"+info.id); }catch(_){} el.classList.add("ag-arrastando"); });
+    el.addEventListener("dragend",()=>{ arrasto=null; el.classList.remove("ag-arrastando"); v.querySelectorAll(".ag-over").forEach(x=>x.classList.remove("ag-over")); });
+  };
+  v.querySelectorAll("[data-arrasta-ativ]").forEach(el=>iniciar(el,{tipo:"ativ",id:el.dataset.arrastaAtiv},"copy"));
+  v.querySelectorAll("[data-arrasta-bloco]").forEach(el=>iniciar(el,{tipo:"bloco",id:el.dataset.arrastaBloco},"move"));
+  v.querySelectorAll(".ag-grid td.ag-cel").forEach(td=>{
+    const livre=()=>!td.dataset.bloco;
+    td.addEventListener("dragover",e=>{ if(!arrasto||!livre()) return; e.preventDefault(); e.dataTransfer.dropEffect=arrasto.tipo==="ativ"?"copy":"move"; td.classList.add("ag-over"); });
+    td.addEventListener("dragleave",()=>td.classList.remove("ag-over"));
+    td.addEventListener("drop",e=>{ e.preventDefault(); td.classList.remove("ag-over"); const a=arrasto; arrasto=null; if(!a||!livre()) return;
+      if(a.tipo==="ativ") agendaColocarAtividade(a.id,td.dataset.d,+td.dataset.m); else agendaMoverBloco(a.id,td.dataset.d,+td.dataset.m); });
+    // modo "clique para colocar" (funciona também no celular, onde não há arrastar)
+    td.addEventListener("mousedown",e=>{ if(!ST.agendaSel||!livre()) return; e.preventDefault(); agendaColocarAtividade(ST.agendaSel,td.dataset.d,+td.dataset.m); });
+  });
+  v.querySelectorAll(".ag-lin").forEach(tr=>tr.onclick=e=>{ if(e.target.closest("button")) return; const id=tr.dataset.arrastaAtiv; ST.agendaSel=(ST.agendaSel===id?null:id); render(); });
+
+  // devolve o foco à célula de baixo depois de gravar (digitação contínua)
+  if(ST.agendaFoco){
+    const [fd,fm]=ST.agendaFoco.split("|"); ST.agendaFoco=null;
+    const alvo=v.querySelector(`.ag-inp[data-d="${fd}"][data-m="${fm}"]`);
+    if(alvo){ alvo.focus({preventScroll:false}); }
+  }
 }
 
 /* ---- FINANCEIRO DO PROJETO ---- */
