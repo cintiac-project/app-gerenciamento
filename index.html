@@ -425,6 +425,8 @@
   .ag-grid td.ag-over{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
   .ag-modo-colocar td.ag-livre,.ag-modo-colocar td.ag-livre .ag-inp{cursor:copy}
   .ag-modo-colocar td.ag-livre:hover{background:var(--accent-soft)}
+  .ag-grid td.ag-sel{background:var(--accent-soft)!important;box-shadow:inset 0 0 0 1px var(--accent)}
+  .ag-selecionando,.ag-selecionando *{user-select:none!important;cursor:ns-resize!important}
   .ag-arrastando{opacity:.45}
   .ag-lin{cursor:grab} .ag-lin:hover{background:#f6f8fd} .ag-lin.sel{background:var(--accent-soft)}
   .ag-grip{color:var(--ink-faint);font-size:14px;text-align:center}
@@ -629,6 +631,7 @@
     display:flex;align-items:center;justify-content:center;padding:2.5vh 1.5vw}
   .qd-win{width:min(1760px,97vw);height:94vh;background:var(--surface);border-radius:14px;box-shadow:0 24px 60px rgba(16,32,46,.35);
     display:flex;flex-direction:column;overflow:hidden;animation:pop .16s ease-out}
+  #quadro-root.qd-pronto .qd-win{animation:none}
   .qd-head{display:flex;align-items:center;gap:14px;padding:12px 20px;background:linear-gradient(160deg,var(--navy),var(--navy-2));
     border-bottom:3px solid var(--orange);color:#fff;flex-shrink:0}
   .qd-head h3{font-size:16px;color:#fff;flex:1;min-width:0}
@@ -1102,6 +1105,42 @@ const DB = {
   data:null,
   channel:null,
   _realtimeTimer:null,
+  _carregando:false, _pendente:false, _renderPendente:false,
+
+  /* "assinatura" dos dados na tela: se, depois de recarregar, nada mudou,
+     o app NÃO redesenha — era o redesenho inútil que fazia o painel piscar. */
+  assinatura(){
+    try{ return JSON.stringify([this.data,AGENDA.blocos,AGENDA.ocup,PTAGS.lista,CAPSEM.mapa,ACESSOS.todos]); }
+    catch(_){ return "x"+Math.random(); }
+  },
+  /* não atualiza por baixo de quem está digitando, com janela aberta ou arrastando */
+  usuarioOcupado(){
+    const a=document.activeElement;
+    const campo=a && a!==document.body && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest && a.closest("#view,#modal-root,#quadro-root");
+    const mr=document.getElementById("modal-root");
+    return !!campo || !!(mr && mr.innerHTML.trim()) || !!window.__agSelecionando;
+  },
+  agendarAtualizacao(ms){
+    clearTimeout(this._realtimeTimer);
+    this._realtimeTimer=setTimeout(()=>this.atualizarSilencioso(),ms);
+  },
+  async atualizarSilencioso(){
+    if(this._carregando){ this._pendente=true; return; }
+    if(this.usuarioOcupado()){ this.agendarAtualizacao(1500); return; }
+    this._carregando=true;
+    try{
+      if(!this._renderPendente){
+        const antes=this.assinatura();
+        await this.load();
+        if(this.assinatura()!==antes) this._renderPendente=true;
+      }
+      if(this._renderPendente){
+        if(this.usuarioOcupado()) this.agendarAtualizacao(1500);
+        else { this._renderPendente=false; render(); this.agendarAtualizacao(400); }
+      }
+    }catch(e){ console.warn("[PMO] atualização em tempo real falhou:",e.message||e); }
+    finally{ this._carregando=false; if(this._pendente){ this._pendente=false; this.agendarAtualizacao(800); } }
+  },
 
   async load(){
     console.log("[PMO] DB.load iniciando...");
@@ -1276,11 +1315,7 @@ const DB = {
           // além de mais eficiente, evita um re-render "extra" concorrendo
           // logo depois do re-render que a própria ação do usuário já
           // disparou, que era uma das causas da lista voltar ao topo.
-          clearTimeout(this._realtimeTimer);
-          this._realtimeTimer=setTimeout(async()=>{
-            await DB.load();
-            render();
-          },400);
+          this.agendarAtualizacao(1500);
         })
         .subscribe();
     } finally {
@@ -4645,13 +4680,17 @@ function quadroPopupHtml(){
   </div></div>`;
 }
 function abrirQuadro(vista){ QUADRO.vista=vista||"quadro"; QUADRO.aberto=true; renderQuadroPopup(); }
-function fecharQuadro(){ QUADRO.aberto=false; const r=$("#quadro-root"); if(r) r.innerHTML=""; }
+function fecharQuadro(){ QUADRO.aberto=false; QUADRO._html=null; const r=$("#quadro-root"); if(r){ r.innerHTML=""; r.classList.remove("qd-pronto"); } }
 function renderQuadroPopup(){
   const root=$("#quadro-root"); if(!root) return;
-  if(!QUADRO.aberto || !veQuadrosEstrategicos()){ root.innerHTML=""; return; }
+  if(!QUADRO.aberto || !veQuadrosEstrategicos()){ root.innerHTML=""; root.classList.remove("qd-pronto"); QUADRO._html=null; return; }
+  const html=quadroPopupHtml();
+  if(root.firstChild && QUADRO._html===html) return;   // nada mudou: não recria (evita piscar e perder o foco)
+  QUADRO._html=html;
   // guarda a rolagem de cada coluna: o quadro é recriado a cada alteração
   const rolagens=[...root.querySelectorAll(".qd-scroll")].map(e=>[e.scrollTop,e.scrollLeft]);
-  root.innerHTML=quadroPopupHtml();
+  root.innerHTML=html;
+  if(!root.classList.contains("qd-pronto")) setTimeout(()=>root.classList.add("qd-pronto"),300);   // animação de abertura só na 1ª vez
   [...root.querySelectorAll(".qd-scroll")].forEach((e,i)=>{ if(rolagens[i]){ e.scrollTop=rolagens[i][0]; e.scrollLeft=rolagens[i][1]; } });
   wirePainelMciMds(root);
   $("#qd-fechar").onclick=fecharQuadro;
@@ -7375,6 +7414,7 @@ function agendaPrefs(){
 }
 function salvarAgendaPrefs(pr){ try{ localStorage.setItem(AG_LS,JSON.stringify(pr)); }catch(_){} }
 const agHHMM=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+const agDurTxt=n=>{ const t=n*30; return t<60?t+" min":Math.floor(t/60)+"h"+(t%60?pad(t%60):""); };
 const AG_DIAS=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
 function agendaBlocoEm(d,m){ return AGENDA.blocos.find(b=>b.data===d && +b.inicio===+m); }
 /* horários livres consecutivos a partir de (d,m), no mesmo dia, até n blocos */
@@ -7421,15 +7461,18 @@ async function agendaSalvarTexto(d,m,val){
       catch(e){ toast("Não foi possível salvar na agenda: "+(e.message||e)); }
     }
   } else if(val){
-    const livres=agendaLivres(d,m,agendaPrefs().dur);
+    const rg=ST.agendaRange, n=(rg&&rg.d===d&&+rg.m===+m)?rg.n:agendaPrefs().dur;
+    const livres=agendaLivres(d,m,n);
     if(await agendaGravar(livres.map(x=>({data:d,inicio:x,texto:val})))) ST.agendaFoco=d+"|"+(m+30*livres.length);
   }
+  ST.agendaRange=null;
   if(ST.view==="agenda") render();
 }
-async function agendaColocarAtividade(aid,d,m){
+async function agendaColocarAtividade(aid,d,m,n){
   const a=getAtividade(aid);
-  const livres=agendaLivres(d,m,agendaPrefs().dur);
+  const livres=agendaLivres(d,m,n||agendaPrefs().dur);
   if(!livres.length){ toast("Esse horário já está ocupado."); return; }
+  ST.agendaRange=null;
   await agendaGravar(livres.map(x=>({data:d,inicio:x,texto:a?a.nome:"Atividade",atividadeId:aid})));
   if(ST.view==="agenda") render();
 }
@@ -7677,10 +7720,11 @@ function viewAgenda(v){
   // ↻ repetir: aparece no primeiro horário de cada bloco; fica sempre visível (roxo) quando já é uma repetição
   const repBt=(b,cont)=>cont?(b.serieId?`<span class="ag-rep-mark" title="${esc(agendaDescRecorrencia(b.recorrencia))}">↻</span>`:"")
     :`<button type="button" class="ag-rep ${b.serieId?"on":""}" data-ag-rep="${esc(b.id)}" title="${b.serieId?esc("Repetição: "+agendaDescRecorrencia(b.recorrencia)+" — clique para gerenciar"):"Repetir este horário (semanal, mensal, semestral ou dias específicos)"}" aria-label="Repetir">↻</button>`;
+  const rg=ST.agendaRange||null;
   const cel=(d,m)=>{
     const b=mapa[ch(d,m)], ant=mapa[ch(d,m-30)];
     const cont=!!(b&&ant&&((b.atividadeId&&ant.atividadeId===b.atividadeId)||(!b.atividadeId&&!ant.atividadeId&&(ant.texto||"")===(b.texto||""))));
-    const cls=["ag-cel"]; if(d===hoje) cls.push("ag-hoje"); if(cont) cls.push("ag-cont"); if(m%60===0) cls.push("ag-hcheia");
+    const cls=["ag-cel"]; if(d===hoje) cls.push("ag-hoje"); if(cont) cls.push("ag-cont"); if(m%60===0) cls.push("ag-hcheia"); if(rg && d===rg.d && m>=rg.m && m<rg.m+30*rg.n) cls.push("ag-sel");
     const rot=`${AG_DIAS[new Date(d+"T00:00:00").getDay()]} ${fmtDate(d)} ${agHHMM(m)}`;
     if(!b) return `<td class="${cls.join(" ")} ag-livre" data-d="${d}" data-m="${m}"><input class="ag-inp" data-d="${d}" data-m="${m}" aria-label="${rot}" autocomplete="off"></td>`;
     if(b.atividadeId){
@@ -7711,6 +7755,7 @@ function viewAgenda(v){
     <button class="btn ghost sm" id="ag-next" title="Próxima semana">▶</button>
     ${seg!==semAtual?`<button class="btn ghost sm" id="ag-hoje">Semana atual</button>`:""}
     <div class="spacer"></div>
+    <span class="hint" style="font-size:12px">💡 Clique e arraste nos horários livres para reservar mais tempo</span>
     <div class="field-inline">Ao escrever ou soltar, ocupar <select class="select" id="ag-dur">${durOpts.map(([n,t])=>`<option value="${n}" ${pref.dur===n?"selected":""}>${t}</option>`).join("")}</select></div>
     <div class="field-inline">Das <select class="select" id="ag-ini">${Array.from({length:24},(_,h)=>`<option value="${h}" ${pref.ini===h?"selected":""}>${pad(h)}h</option>`).join("")}</select>
       às <select class="select" id="ag-fim">${Array.from({length:24},(_,h)=>h+1).map(h=>`<option value="${h}" ${pref.fim===h?"selected":""}>${pad(h)}h</option>`).join("")}</select></div>
@@ -7724,6 +7769,7 @@ function viewAgenda(v){
     <div>Ocupação real: <b style="color:${corOc}">${pctOc}%</b> de ${fmtNum(cap,1)} h <span class="hint">(executadas + rotinas + previstas)</span></div>
   </div>
   ${selA?`<div class="ag-sel-banner">👉 Clique num horário livre para colocar <b>${esc(selA.nome)}</b> (${durOpts.find(x=>x[0]===pref.dur)[1]} por clique). <button class="btn ghost sm" id="ag-sel-cancel">Cancelar</button></div>`:""}
+  ${rg?`<div class="ag-sel-banner ag-range-banner">✍️ <b>${agDurTxt(rg.n)}</b> selecionados (${agHHMM(rg.m)}–${agHHMM(rg.m+30*rg.n)}). Digite o texto e tecle Enter — ou clique numa atividade da lista abaixo para colocá-la aqui. <button class="btn ghost sm" id="ag-range-cancel">Cancelar</button></div>`:""}
   <div class="card table-wrap ag-wrap ${selA?"ag-modo-colocar":""}"><table class="ag-grid">
     <thead><tr><th class="ag-hora">Hora</th>${dias.map(d=>{ const h=horasDia(d); return `<th class="${d===hoje?"ag-hoje":""}">${AG_DIAS[new Date(d+"T00:00:00").getDay()]} ${fmtDate(d).slice(0,5)}<div class="ag-tot">${h?fmtNum(h,1)+" h ocupadas":"livre"}</div></th>`; }).join("")}</tr></thead>
     <tbody>${slots.map(m=>`<tr><td class="ag-hora ${m%60===0?"ag-hcheia":""}">${m%60===0?agHHMM(m):`<span style="opacity:.55">${agHHMM(m)}</span>`}</td>${dias.map(d=>cel(d,m)).join("")}</tr>`).join("")}</tbody>
@@ -7747,7 +7793,8 @@ function viewAgenda(v){
   </table></div>`;
 
   // navegação e preferências
-  const irSemana=n=>{ ST.agendaSemana=addDays(seg,7*n); render(); };
+  const irSemana=n=>{ ST.agendaRange=null; ST.agendaSemana=addDays(seg,7*n); render(); };
+  if($("#ag-range-cancel")) $("#ag-range-cancel").onclick=()=>{ ST.agendaRange=null; render(); };
   $("#ag-prev").onclick=()=>irSemana(-1);
   $("#ag-next").onclick=()=>irSemana(1);
   if($("#ag-hoje")) $("#ag-hoje").onclick=()=>{ ST.agendaSemana=null; render(); };
@@ -7760,7 +7807,7 @@ function viewAgenda(v){
   v.querySelectorAll(".ag-inp").forEach(inp=>{
     inp.addEventListener("keydown",e=>{
       if(e.key==="Enter"){ e.preventDefault(); if(inp.value===inp.defaultValue) ST.agendaFoco=inp.dataset.d+"|"+(+inp.dataset.m+30); inp.blur(); if(inp.value===inp.defaultValue) render(); }
-      else if(e.key==="Escape"){ inp.value=inp.defaultValue; inp.blur(); }
+      else if(e.key==="Escape"){ inp.value=inp.defaultValue; inp.blur(); if(ST.agendaRange){ ST.agendaRange=null; render(); } }
     });
     inp.addEventListener("change",()=>agendaSalvarTexto(inp.dataset.d,+inp.dataset.m,inp.value));
   });
@@ -7803,6 +7850,47 @@ function viewAgenda(v){
   document.addEventListener("dragover",window.__agAutoRolar);
   v.querySelectorAll("[data-arrasta-ativ]").forEach(el=>iniciar(el,{tipo:"ativ",id:el.dataset.arrastaAtiv},"copy"));
   v.querySelectorAll("[data-arrasta-bloco]").forEach(el=>iniciar(el,{tipo:"bloco",id:el.dataset.arrastaBloco},"move"));
+  // SELEÇÃO POR ARRASTE: clique num horário livre e arraste (para baixo ou para cima)
+  // para marcar vários horários seguidos do mesmo dia. Ao soltar: digite o texto
+  // (Enter grava) ou clique numa atividade da lista. Pára sozinho antes de um horário ocupado.
+  let selArr=null;
+  const grade=v.querySelector(".ag-grid");
+  const tdDe=(d,m)=>grade.querySelector(`td.ag-cel[data-d="${d}"][data-m="${m}"]`);
+  const limiteLivre=(d,m0,m1)=>{ const passo=m1>=m0?30:-30; let ult=m0;
+    for(let m=m0+passo; passo>0?m<=m1:m>=m1; m+=passo){ if(agendaBlocoEm(d,m)||!tdDe(d,m)) break; ult=m; } return ult; };
+  const pintarSel=()=>{ grade.querySelectorAll("td.ag-sel").forEach(x=>x.classList.remove("ag-sel")); if(!selArr||!selArr.moveu) return;
+    const lo=Math.min(selArr.m0,selArr.m1), hi=Math.max(selArr.m0,selArr.m1);
+    for(let m=lo;m<=hi;m+=30){ const t=tdDe(selArr.d,m); if(t) t.classList.add("ag-sel"); } };
+  function iniciarSelecao(e,td){
+    if(e.button!==0 || td.dataset.bloco) return;
+    if(ST.agendaSel) e.preventDefault();
+    if(ST.agendaRange){ ST.agendaRange=null; v.querySelectorAll("td.ag-sel").forEach(x=>x.classList.remove("ag-sel")); const bn=v.querySelector(".ag-range-banner"); if(bn) bn.remove(); }
+    selArr={d:td.dataset.d,m0:+td.dataset.m,m1:+td.dataset.m,moveu:false};
+    window.__agSelecionando=true;
+  }
+  if(window.__agSelMove) document.removeEventListener("mousemove",window.__agSelMove);
+  if(window.__agSelUp) document.removeEventListener("mouseup",window.__agSelUp);
+  window.__agSelMove=e=>{
+    if(!selArr) return;
+    const el=document.elementFromPoint(e.clientX,e.clientY), td=el&&el.closest?el.closest("td.ag-cel"):null;
+    if(!td || td.dataset.d!==selArr.d) return;
+    const m=limiteLivre(selArr.d,selArr.m0,+td.dataset.m);
+    if(!selArr.moveu && m===selArr.m0) return;
+    if(!selArr.moveu){ selArr.moveu=true; grade.classList.add("ag-selecionando"); const ae=document.activeElement; if(ae&&ae.blur) ae.blur(); }
+    selArr.m1=m; pintarSel();
+    try{ window.getSelection().removeAllRanges(); }catch(_){}
+  };
+  window.__agSelUp=()=>{
+    const s=selArr; selArr=null; window.__agSelecionando=false;
+    grade.classList.remove("ag-selecionando");
+    if(!s) return;
+    if(!s.moveu){ if(ST.agendaSel) agendaColocarAtividade(ST.agendaSel,s.d,s.m0); return; }
+    const lo=Math.min(s.m0,s.m1), hi=Math.max(s.m0,s.m1), n=(hi-lo)/30+1;
+    if(ST.agendaSel){ agendaColocarAtividade(ST.agendaSel,s.d,lo,n); return; }
+    ST.agendaRange={d:s.d,m:lo,n}; ST.agendaFoco=s.d+"|"+lo; render();
+  };
+  document.addEventListener("mousemove",window.__agSelMove);
+  document.addEventListener("mouseup",window.__agSelUp);
   v.querySelectorAll(".ag-grid td.ag-cel").forEach(td=>{
     const livre=()=>!td.dataset.bloco;
     td.addEventListener("dragover",e=>{ if(!arrasto||!livre()) return; e.preventDefault(); e.dataTransfer.dropEffect=arrasto.tipo==="ativ"?"copy":"move"; td.classList.add("ag-over"); });
@@ -7810,9 +7898,11 @@ function viewAgenda(v){
     td.addEventListener("drop",e=>{ e.preventDefault(); td.classList.remove("ag-over"); const a=arrasto; arrasto=null; if(!a||!livre()) return;
       if(a.tipo==="ativ") agendaColocarAtividade(a.id,td.dataset.d,+td.dataset.m); else agendaMoverBloco(a.id,td.dataset.d,+td.dataset.m); });
     // modo "clique para colocar" (funciona também no celular, onde não há arrastar)
-    td.addEventListener("mousedown",e=>{ if(!ST.agendaSel||!livre()) return; e.preventDefault(); agendaColocarAtividade(ST.agendaSel,td.dataset.d,+td.dataset.m); });
+    td.addEventListener("mousedown",e=>{ if(livre()) iniciarSelecao(e,td); });
   });
-  v.querySelectorAll(".ag-lin").forEach(tr=>tr.onclick=e=>{ if(e.target.closest("button")) return; const id=tr.dataset.arrastaAtiv; ST.agendaSel=(ST.agendaSel===id?null:id); render(); });
+  v.querySelectorAll(".ag-lin").forEach(tr=>tr.onclick=e=>{ if(e.target.closest("button")) return; const id=tr.dataset.arrastaAtiv;
+    if(ST.agendaRange){ const r0=ST.agendaRange; agendaColocarAtividade(id,r0.d,r0.m,r0.n); return; }
+    ST.agendaSel=(ST.agendaSel===id?null:id); render(); });
 
   // devolve o foco à célula de baixo depois de gravar (digitação contínua)
   if(ST.agendaFoco){
@@ -11559,7 +11649,9 @@ function openForm(cfg){
     }catch(e){
       console.error(e);
       const err=$("#f-err");
-      err.textContent=(e && e.validacao)?e.message:"Erro ao salvar: "+(e.message||e);
+      err.textContent=(e && e.validacao)?e.message:(/atividades_progresso_check/.test(String(e&&e.message))
+        ?"O banco ainda limita o % Concluído a 100. Peça ao Gestor para rodar o SQL de liberação (passo 1 do guia) no Supabase e salve de novo."
+        :"Erro ao salvar: "+(e.message||e));
       err.style.display="block";
       err.scrollIntoView({block:"nearest"});
       btn.disabled=false; btn.textContent="Salvar";
