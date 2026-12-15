@@ -2371,9 +2371,17 @@ function wireMetasMensais(v){
    guarda o vínculo (atividadeId) e a data em que foi fixada (semana de
    referência); título, projeto e responsáveis são lidos da atividade ao vivo.
    Se a atividade for concluída por outro caminho, a MDS sai do quadro sozinha. */
+/* Exatamente 100% = concluída (como sempre foi). Acima de 100% (horas a mais) só conta como
+   "feita" se a Situação não estiver em aberto (Em andamento / Atrasada). */
+function progFechou(a){
+  if(!a) return false;
+  const p=+a.progresso||0;
+  if(p===100) return true;   // exatamente 100%: conta como concluída (regra antiga, inclusive "Em andamento")
+  return p>100 && a.status!=="Em andamento" && a.status!=="Atrasada";
+}
 function mcsAtividadeConcluida(m){
   const at=m.atividadeId?getAtividade(m.atividadeId):null;
-  return !!(at && (at.status==="Concluída" || (+at.progresso||0)>=100));
+  return !!(at && (at.status==="Concluída" || progFechou(at)));
 }
 function mdsAtivas(){
   return (DB.data.mds||[]).filter(m=>!m.concluido && !mcsAtividadeConcluida(m))
@@ -2775,13 +2783,13 @@ function statusCalculado(p){
   const fin=DB.data.financeiro.filter(f=>f.projetoId===p.id);
 
   // 1) Concluído: existem atividades e todas estão concluídas (status ou 100%)
-  if(ats.length && ats.every(a=>a.status==="Concluída" || (+a.progresso||0)>=100)){
+  if(ats.length && ats.every(a=>a.status==="Concluída" || progFechou(a))){
     return "Concluído";
   }
 
   // 2) Em risco: qualquer sinal real de atraso
   const atividadeAtrasada=ats.some(a=>{
-    if(!a.dataFimPrev || a.status==="Concluída" || (+a.progresso||0)>=100) return false;
+    if(!a.dataFimPrev || a.status==="Concluída" || progFechou(a)) return false;
     return daysBetween(hoje,a.dataFimPrev)<0;
   });
   const financeiroVencido=fin.some(f=>
@@ -3185,7 +3193,7 @@ function calcularAlertas(){
   const diasAteFimSemana=limitesSemanaCorrente().diasAteFim;
   const semCor=limitesSemanaCorrente();
   DB.data.atividades.forEach(a=>{
-    if(a.status==="Concluída" || a.status==="Cancelada" || (+a.progresso||0)>=100) return;
+    if(a.status==="Concluída" || a.status==="Cancelada" || progFechou(a)) return;
     if(!a.dataFimPrev){
       // sem término previsto: entra na SPRINT se começa nesta semana ou já está em andamento
       const ini=a.dataInicioReal||a.dataInicioPrev;
@@ -4163,8 +4171,7 @@ function situacaoPelasHoras(v){
   return st==="Não iniciada" ? "Em andamento" : st;
 }
 function statusEfetivoAtividade(a){
-  const prog=+a.progresso||0;
-  const atrasada=a.status!=="Cancelada" && a.dataFimPrev && daysBetween(todayStr(),a.dataFimPrev)<0 && prog<100;
+  const atrasada=a.status!=="Cancelada" && a.dataFimPrev && daysBetween(todayStr(),a.dataFimPrev)<0 && !progFechou(a);
   return atrasada ? "Atrasada" : (a.status||"Não iniciada");
 }
 /* Abre direto a janela "Editar atividade" para ajuste (em vez de levar ao
@@ -5218,7 +5225,7 @@ function viewPainel(v){
     : vazioHtml(alertas.some(a=>a.secao==="reunioes")?"Nenhuma reunião para o filtro selecionado.":"Nenhuma reunião próxima ou em aberto.");
   // ---- Tarefas concluídas na semana corrente (término real dentro da semana)
   const concluidasSemana=DB.data.atividades.filter(a=>{
-      if(!(a.status==="Concluída"||(+a.progresso||0)>=100) || a.status==="Cancelada") return false;
+      if(!(a.status==="Concluída"||progFechou(a)) || a.status==="Cancelada") return false;
       if(!a.dataFimReal || a.dataFimReal<sem.ini || a.dataFimReal>sem.fim) return false;
       const pj=getProjeto(a.projetoId); if(!pj) return false;
       if(ehPerfilColaborador() && !usuarioVinculadoAtividade(a)) return false;
@@ -6436,7 +6443,7 @@ function projResumo(c,p){
   const receita=+p.receita||0;
   const margem=margemProjeto(p);
   const ats=DB.data.atividades.filter(a=>a.projetoId===p.id && a.status!=="Cancelada"); // canceladas não contam
-  const concl=ats.filter(a=>(+a.progresso||0)>=100).length;
+  const concl=ats.filter(a=>progFechou(a)).length;
   const riscosAltos=(p.riscos||[]).filter(r=>severidadeRisco(r)==="Alta").length;
   /* horas por categoria neste projeto */
   const catMapP={};
@@ -8452,7 +8459,7 @@ function gerarResumoAutomatico(p,dataAte){
   // 1) atividades concluídas no período (Término real dentro do período)
   DB.data.atividades.forEach(a=>{
     if(a.projetoId!==p.id || a.status==="Cancelada") return;
-    const concluida=a.status==="Concluída" || (+a.progresso||0)>=100;
+    const concluida=a.status==="Concluída" || progFechou(a);
     if(concluida && noPeriodo(a.dataFimReal)){ const it=item(a.id); it.concluidaEm=a.dataFimReal; it.ordem=a.dataFimReal; }
     // 2) anotações de progresso lançadas no período, com as horas
     (a.estimativasPessoas||[]).forEach(x=>{
@@ -8490,7 +8497,7 @@ function gerarResumoAutomatico(p,dataAte){
   if(anterior && anterior.ata && Array.isArray(anterior.ata.saidas)){
     anterior.ata.saidas.forEach(s=>{
       const ativ=s.atividadeId?getAtividade(s.atividadeId):null;
-      const concluida=ativ && (ativ.status==="Concluída" || (+ativ.progresso||0)>=100);
+      const concluida=ativ && (ativ.status==="Concluída" || progFechou(ativ));
       if(!concluida && s.descricao && s.descricao.trim()){
         proximas.push(`${s.descricao.trim()}${s.responsavel?" — Responsável: "+s.responsavel:""}${s.dataEntrega?" (prevista para "+fmtDate(s.dataEntrega)+")":""}`);
       }
@@ -10585,7 +10592,7 @@ async function exportarPendenciasConclusao(){
     const grupos=[];
     DB.data.projetos.slice().sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR",{sensitivity:"base"})).forEach(proj=>{
       const concl=DB.data.atividades.filter(a=>a.projetoId===proj.id && a.status!=="Cancelada" &&
-        (a.status==="Concluída"||(+a.progresso||0)>=100));
+        (a.status==="Concluída"||progFechou(a)));
       const pend=[];
       concl.forEach(a=>{
         const pessoas=(Array.isArray(a.estimativasPessoas)?a.estimativasPessoas:[]).filter(x=>x&&x.colaboradorId);
@@ -10787,7 +10794,7 @@ function montarPlanoPendencias(wb){
     });
     if(nh) patch.estimativasPessoas=pessoas;
     if(!Object.keys(patch).length) return;
-    const concluida=a.status==="Concluída"||(+a.progresso||0)>=100;
+    const concluida=a.status==="Concluída"||progFechou(a);
     const falta=concluida?erroConclusaoAtividade({dataInicioReal:ini,dataFimReal:fim,estimativasPessoas:pessoas}):"";
     if(falta) plano.restantes++;
     plano.ndatas+=nd; plano.nhoras+=nh;
@@ -11905,7 +11912,7 @@ function formAtividade(projetoId,a,opts){
         options:STATUS_ATIV.map(s=>({value:s,label:s})),
         help:"Marcar como \"Concluída\" preenche automaticamente 100% em % Concluído. Ao lançar horas executadas, passa sozinha para \"Em andamento\"; se alguma hora for lançada com data depois do Término previsto, vira \"Atrasada\"."},
       {key:"progresso",label:"% Concluído",type:"number",min:0,
-        help:"Preenchido automaticamente pelas horas executadas ÷ previstas (você pode ajustar à mão). Pode passar de 100% quando as horas executadas superam as previstas.",placeholder:"0"},
+        help:"Preenchido automaticamente pelas horas executadas ÷ previstas (você pode ajustar à mão). Pode passar de 100% quando as horas executadas superam as previstas — acima de 100% NÃO conclui a atividade: para concluir, escolha a Situação “Concluída”. Exatamente 100% conclui.",placeholder:"0"},
       ...((a&&a.notasProgresso&&String(a.notasProgresso).trim())?[{key:"notasProgresso",label:"Anotações anteriores (texto único)",type:"textarea",full:true,
         help:"Texto das anotações feitas antes do quadro por colaborador. Apague o que já não precisar; as novas anotações ficam no quadro de cada colaborador, em \"Horas previstas por colaborador\"."}]:[]),
       {key:"estimativasPessoas",label:"Horas previstas por colaborador (estimativa de esforço)",
@@ -12018,7 +12025,9 @@ function formAtividade(projetoId,a,opts){
       else delete v.responsaveisIds; // sem o campo no formulário: não mexe no valor antigo
       v.predecessorasIds=Array.isArray(v.predecessorasIds)?v.predecessorasIds:[];
       if(v.status==="Concluída") v.progresso=Math.max(100,v.progresso);   // concluída: no mínimo 100% (pode ficar acima)
-      else if(v.progresso>=100) v.status="Concluída";
+      // exatamente 100% conclui (regra antiga); ACIMA de 100% NÃO conclui sozinho: só quando a
+      // Situação for escolhida (assim dá para registrar horas a mais sem exigir datas/horas de conclusão).
+      else if(v.progresso===100) v.status="Concluída";
       // REGRA: não deixa concluir sem Início real, Término real e as horas
       // executadas de cada colaborador listado (ver erroConclusaoAtividade).
       if(v.status==="Concluída"){
