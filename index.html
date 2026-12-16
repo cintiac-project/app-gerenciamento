@@ -11866,6 +11866,19 @@ function formAtividade(projetoId,a,opts){
   // ela ajustada pelas horas lançadas — ver situacaoPelasHoras(). Assim, se a
   // data de um lançamento for corrigida, a situação automática também volta.
   let situacaoBase=(a&&a.status)||"Não iniciada";
+  // true quando a pessoa escolhe a Situação à mão neste formulário: aí a escolha
+  // dela vale mais que a regra automática "100% conclui" (ex.: manter "Em andamento"
+  // mesmo com as horas executadas chegando ou passando de 100% do previsto).
+  let situacaoManual=false;
+  // % pelas horas: soma executada ÷ soma prevista (sem teto). null se não houver base.
+  const pctPelasHoras=(vv)=>{
+    const lista=Array.isArray(vv.estimativasPessoas)?vv.estimativasPessoas:[];
+    const prev=lista.reduce((t,x)=>t+(parseFloat(x.horas)||0),0);
+    const somaLog=x=>(Array.isArray(x.horasExecLog)?x.horasExecLog:[]).reduce((s,e)=>s+(parseFloat(e&&e.horas)||0),0);
+    const exec=lista.reduce((t,x)=>t+(somaLog(x)||parseFloat(x.horasExecutadas)||0),0);
+    if(!(prev>0) || !(exec>0)) return null;
+    return Math.max(0,Math.round(exec/prev*100));
+  };
   const aplicarSituacaoPelasHoras=(vv,gridEl)=>{
     const nova=situacaoPelasHoras(Object.assign({},vv,{status:situacaoBase}));
     if(nova===vv.status) return;
@@ -11952,10 +11965,20 @@ function formAtividade(projetoId,a,opts){
     onFieldChange:(vv,key,gridEl)=>{
       if(key==="status"){
         situacaoBase=vv.status||"Não iniciada";   // escolha manual da pessoa
+        situacaoManual=true;
         if(vv.status==="Concluída" && !((parseFloat(vv.progresso)||0)>=100)){
           vv.progresso=100;   // se já estava acima de 100% (horas a mais), mantém
           const inp=gridEl.querySelector('[data-k="progresso"]');
           if(inp) inp.value=100;
+        } else if(vv.status!=="Concluída" && vv.status!=="Cancelada"){
+          // saiu de "Concluída" (ou escolheu outra situação): o % volta a refletir
+          // as horas executadas ÷ previstas — pode ficar acima de 100% sem concluir.
+          const pct=pctPelasHoras(vv);
+          if(pct!==null){
+            vv.progresso=pct;
+            const inp=gridEl.querySelector('[data-k="progresso"]');
+            if(inp) inp.value=pct;
+          }
         }
         return;
       }
@@ -12027,7 +12050,9 @@ function formAtividade(projetoId,a,opts){
       if(v.status==="Concluída") v.progresso=Math.max(100,v.progresso);   // concluída: no mínimo 100% (pode ficar acima)
       // exatamente 100% conclui (regra antiga); ACIMA de 100% NÃO conclui sozinho: só quando a
       // Situação for escolhida (assim dá para registrar horas a mais sem exigir datas/horas de conclusão).
-      else if(v.progresso===100) v.status="Concluída";
+      // Se a pessoa escolheu a Situação à mão (ex.: "Em andamento"), a escolha dela
+      // é mantida mesmo com 100% — não conclui sozinho nem exige Término real.
+      else if(v.progresso===100 && !situacaoManual) v.status="Concluída";
       // REGRA: não deixa concluir sem Início real, Término real e as horas
       // executadas de cada colaborador listado (ver erroConclusaoAtividade).
       if(v.status==="Concluída"){
