@@ -804,6 +804,7 @@ function isGestor(){ return !!(USER.current && USER.current.tipo==="gestor"); }
    lideranca ... vê só o que o Gestor liberar; inclui, edita e exclui; cria projetos; vê a ocupação
    equipe ...... vê só o que o Gestor liberar; inclui e edita; nunca exclui; nas atividades,
                  não altera datas previstas nem as horas de outras pessoas (só se inclui)
+                 vê só a própria ocupação
    colaborador . vê só o que o Gestor liberar; edita só as atividades em que está vinculado;
                  não vê MCI, Metas Mensais, MDS nem ocupação
    Liderança e Equipe veem só as Metas Mensais e MDS dos seus projetos.
@@ -815,7 +816,7 @@ function isGestor(){ return !!(USER.current && USER.current.tipo==="gestor"); }
 const PERFIS=[
   {id:"gestor",      label:"Gestor",      desc:"Acesso total ao app. Único perfil com Configurações."},
   {id:"lideranca",   label:"Liderança",   desc:"Vê as sessões, projetos e áreas liberados e a ocupação das pessoas. Inclui, edita e exclui dados e cria projetos."},
-  {id:"equipe",      label:"Equipe",      desc:"Vê as sessões, projetos e áreas liberados. Inclui e edita dados, nunca exclui. Nas atividades, não muda datas previstas nem as horas de outras pessoas."},
+  {id:"equipe",      label:"Equipe",      desc:"Vê as sessões, projetos e áreas liberados. Inclui e edita dados, nunca exclui. Nas atividades, não muda datas previstas nem as horas de outras pessoas. Vê só a própria ocupação."},
   {id:"colaborador", label:"Colaborador", desc:"Vê as sessões e projetos liberados. Edita só as atividades em que está vinculado. Não vê metas nem ocupação."}
 ];
 const AREAS_OPERACAO=[
@@ -839,8 +840,11 @@ function ehPerfilColaborador(){ return perfilAtual()==="colaborador"; }
 /* MCI, Metas Mensais e MDS aparecem para Gestor, Liderança e Equipe
    (Liderança e Equipe veem só as Metas Mensais e MDS dos seus projetos) */
 function veQuadrosEstrategicos(){ return podeEditarDados(); }
-/* Ocupação (semanal, por colaborador e da equipe no projeto): Gestor e Liderança */
-function veOcupacao(){ return ["gestor","lideranca"].includes(perfilAtual()); }
+/* Ocupação (semanal, por colaborador e da equipe no projeto): Gestor e Liderança
+   veem a de todas as pessoas; a Equipe vê só a própria. O Colaborador não vê. */
+function veOcupacao(){ return ["gestor","lideranca","equipe"].includes(perfilAtual()); }
+function veOcupacaoDeTodos(){ return ["gestor","lideranca"].includes(perfilAtual()); }
+function meuColabId(){ return USER.current&&USER.current.colabId; }
 /* altera o planejamento de qualquer atividade (datas previstas) e as horas de
    todas as pessoas. A Equipe altera as datas reais e só o próprio quadro de horas. */
 function editaAtividadeCompleta(){ return ["gestor","lideranca"].includes(perfilAtual()); }
@@ -913,7 +917,14 @@ async function carregarOcupacaoOutros(){
   if(isGestor() || !veOcupacao() || ACESSOS.ok!==true) return;
   try{
     const r=await sbFetch("rpc/ocupacao_outros_projetos",{method:"POST", body:{}});
-    DB.data.outros={atividades:toCamel((r&&r.atividades)||[]), horas:toCamel((r&&r.horas)||[])};
+    let atividades=toCamel((r&&r.atividades)||[]), horas=toCamel((r&&r.horas)||[]);
+    if(!veOcupacaoDeTodos()){
+      const me=meuColabId();
+      atividades=atividades.map(a=>({...a, estimativasPessoas:(a.estimativasPessoas||[]).filter(e=>e&&e.colaboradorId===me)}))
+        .filter(a=>a.estimativasPessoas.length);
+      horas=horas.filter(h=>h.colaboradorId===me);
+    }
+    DB.data.outros={atividades, horas};
   }catch(e){ console.warn("[PMO] ocupação de outros projetos indisponível:", e.message||e); }
 }
 /* roda fn() com as horas de "outros projetos" somadas às visíveis */
@@ -2932,12 +2943,12 @@ function horasExecutadasSemanaPorPessoa(semanaIni){
   });
   return out;
 }
-/* Ocupação semanal por pessoa. Liderança e Equipe veem o total de cada pessoa,
+/* Ocupação semanal por pessoa. Gestor e Liderança veem o total de cada pessoa,
    inclusive as horas em projetos que não enxergam ("Outros projetos", sem
-   nomes); o Colaborador vê só a própria linha. */
+   nomes); a Equipe vê só a própria linha. */
 function ocupacaoSemanalPessoas(semanaIni){
   let lista=comOutrosProjetos(()=>ocupacaoSemanalPessoasBase(semanaIni));
-  if(ehPerfilColaborador()) lista=lista.filter(p=>p.id===(USER.current&&USER.current.colabId));
+  if(!veOcupacaoDeTodos()) lista=lista.filter(p=>p.id===meuColabId());
   return lista;
 }
 function ocupacaoSemanalPessoasBase(semanaIni){
@@ -5248,7 +5259,7 @@ function viewPainel(v){
   const sprintOcupHtml=!veOcupacao()?"":`
     <div class="card-pad" style="border-top:1px solid var(--line)">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-        <h4 style="font-size:14px">📊 Ocupação semanal da equipe</h4>
+        <h4 style="font-size:14px">📊 ${veOcupacaoDeTodos()?"Ocupação semanal da equipe":"Sua ocupação semanal"}</h4>
         <button class="btn ghost sm" id="sprint-sem-prev" title="Semana anterior">◀</button>
         <span style="font-size:12.5px;font-weight:600">${fmtDate(semOcupIni)} a ${fmtDate(addDays(semOcupIni,6))}${ST.sprintSemanaOffset?"":" (semana atual)"}</span>
         <button class="btn ghost sm" id="sprint-sem-next" title="Próxima semana">▶</button>
@@ -5334,7 +5345,7 @@ function viewPainel(v){
     ];
     if(veOcupacao()) slides.push({titulo:"Ocupação", html:`
         <div class="card">
-          <div class="card-head"><h3>Ocupação por colaborador</h3><span class="hint">${esc(perDash.label)} · executado × planejado × capacidade (${CAPACIDADE_DIARIA_PADRAO} h por dia útil) · clique no nome para filtrar os gráficos</span></div>
+          <div class="card-head"><h3>${veOcupacaoDeTodos()?"Ocupação por colaborador":"Sua ocupação"}</h3><span class="hint">${esc(perDash.label)} · executado × planejado × capacidade (${CAPACIDADE_DIARIA_PADRAO} h por dia útil) · clique no nome para filtrar os gráficos</span></div>
           <div class="card-pad">${comOutrosProjetos(()=>ocupacaoColabPeriodoHtml(perDash,horasPlanejadasPeriodo(perDash.ini,perDash.fim)))}</div>
         </div>`});
     const n=slides.length;
@@ -5909,7 +5920,7 @@ function ocupacaoColabPeriodoHtml(per,planPer){
   planPer.forEach(x=>{ pl[x.colaboradorId]=(pl[x.colaboradorId]||0)+x.horas; });
   const rt={}; colabsComRotinas(per.ini,per.fim).forEach(id=>{ rt[id]=rotinasHorasPeriodo(id,per.ini,per.fim); });   // Rotinas da Agenda pessoal
   const ids=[...new Set([...Object.keys(ex),...Object.keys(pl),...Object.keys(rt)])].filter(id=>getColab(id))
-    .filter(id=>!ehPerfilColaborador() || id===(USER.current&&USER.current.colabId))
+    .filter(id=>veOcupacaoDeTodos() || id===meuColabId())
     .sort((a,b)=>Math.max((pl[b]||0)+(rt[b]||0),ex[b]||0)-Math.max((pl[a]||0)+(rt[a]||0),ex[a]||0));
   if(!ids.length) return `<div class="empty" style="padding:22px"><p>Sem horas no período.</p></div>`;
   const escala=Math.max(cap,...ids.map(id=>Math.max(ex[id]||0,(pl[id]||0)+(rt[id]||0))))||1;
@@ -6403,7 +6414,7 @@ function viewProjeto(v){
   let tabs=[
     ["resumo","Resumo"],["documentos","📎 Documentos"],["cronograma","Cronograma Físico"]
   ];
-  if(veOcupacao()) tabs.push(["ocupacao","👥 Ocupação da Equipe"]);
+  if(veOcupacao()) tabs.push(["ocupacao",veOcupacaoDeTodos()?"👥 Ocupação da Equipe":"🙋 Minha ocupação"]);
   tabs.push(["reunioes","Reuniões"]);
   // financeiro só para quem tem a área Financeiro liberada
   if(temArea("financeiro")) tabs.push(["financeiro","Financeiro"]);
@@ -7048,7 +7059,9 @@ function projOcupacao(c,p){
   const ats=DB.data.atividades.filter(a=>a.projetoId===p.id);
   const pessoaIdsSet=new Set();
   ats.forEach(a=>pessoasAlocadasAtividade(a).forEach(id=>pessoaIdsSet.add(id)));
+  const soMinha=!veOcupacaoDeTodos(), me=meuColabId();
   const pessoas=[...pessoaIdsSet].map(id=>getColab(id)).filter(Boolean)
+    .filter(pe=>!soMinha || pe.id===me)
     .sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR",{sensitivity:"base"}));
 
   const explicacao=`<div class="help-banner"><span>ℹ️</span><span>
@@ -7060,8 +7073,8 @@ function projOcupacao(c,p){
 
   if(!pessoas.length){
     c.innerHTML=`${explicacao}<div class="card"><div class="empty"><span class="ic">👥</span>
-      <h3>Ninguém alocado ainda neste projeto</h3>
-      <p>Edite as atividades do Cronograma Físico e informe as horas previstas por colaborador.</p></div></div>`;
+      <h3>${soMinha?"Você não tem horas previstas neste projeto":"Ninguém alocado ainda neste projeto"}</h3>
+      <p>${soMinha?"Sua ocupação aparece aqui quando você tiver horas previstas em atividades deste projeto.":"Edite as atividades do Cronograma Físico e informe as horas previstas por colaborador."}</p></div></div>`;
     return;
   }
   if(!ats.some(a=>totalHorasPrevistasAtividade(a)>0)){
@@ -7113,6 +7126,7 @@ function projOcupacao(c,p){
     const pessoasAt=pessoasAlocadasAtividade(a);
     const dias=diasUteisEntre(a.dataInicioPrev,a.dataFimPrev);
     pessoasAt.forEach(pid=>{
+      if(soMinha && pid!==me) return;
       const pe=getColab(pid); if(!pe) return;
       const horasPessoa=horasPrevistasDaPessoa(a,pid);
       if(horasPessoa<=0) return;
@@ -7131,7 +7145,7 @@ function projOcupacao(c,p){
         ${d.prox?` Próxima janela livre: a partir de <b>${fmtDate(d.prox.inicioDisponivel)}</b>, concluiria por volta de <b>${fmtDate(d.prox.conclusaoEstimada)}</b> — considere adiar ou trocar de responsável.`:" Não foi encontrada disponibilidade nos próximos ~2 anos com a carga atual."}</div></div>
       <button class="btn ghost sm" data-editar-ativ="${d.atividade.id}">✎ Ajustar</button>
     </div>`).join("")
-    :`<div class="empty" style="padding:20px"><span class="ic">✓</span><p>Nenhum conflito de agenda detectado para as pessoas alocadas neste projeto.</p></div>`;
+    :`<div class="empty" style="padding:20px"><span class="ic">✓</span><p>${soMinha?"Nenhum conflito na sua agenda neste projeto.":"Nenhum conflito de agenda detectado para as pessoas alocadas neste projeto."}</p></div>`;
 
   // "equipe" (padrão): calendário agrupado com todas as pessoas alocadas,
   // em barras coloridas por colaborador em cada dia. "pessoa": calendário
@@ -7144,7 +7158,7 @@ function projOcupacao(c,p){
 
   c.innerHTML=`
   ${explicacao}
-  <div class="section-title">Pessoas alocadas neste projeto</div>
+  <div class="section-title">${soMinha?"Sua alocação neste projeto":"Pessoas alocadas neste projeto"}</div>
   <div class="grid g3" style="margin-bottom:20px">${cardsHtml}</div>
 
   <div class="section-title">Alertas de conflito de agenda</div>
